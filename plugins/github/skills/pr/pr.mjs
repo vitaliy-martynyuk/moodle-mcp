@@ -34,8 +34,12 @@ function main() {
 
   process.stdout.write(`Pushing ${branch} (pre-push gate runs the full verification)…\n`);
   const push = gitAuthed(["push", "-u", "origin", branch], "write", { stdio: "inherit" });
-  if (push.status !== 0)
-    throw new Error("push rejected: fix the failing checks above, commit, and run /github:pr again");
+  if (push.status !== 0) {
+    throw new Error(
+      "push failed. See above: either the pre-push gate reported FAIL (fix, commit, retry) or GitHub rejected it " +
+        "(e.g. the write token lacks a permission such as Workflows for .github/workflows changes)",
+    );
+  }
 
   const existing = ghJson(
     ["pr", "list", "--head", branch, "--state", "open", "--json", "number,url,baseRefName"],
