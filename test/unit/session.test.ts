@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { Session } from "../../src/auth/session.js";
 import { TokenStore } from "../../src/auth/tokenStore.js";
@@ -6,49 +7,73 @@ import { SITE_INFO, fakeFetch, silentLog, tempHome } from "../helpers.js";
 
 const URL_ = "https://mdl.example.test";
 
-async function setup(routes: Parameters<typeof fakeFetch>[0], envToken?: string) {
+async function setup(routes: Parameters<typeof fakeFetch>[0], opts: { creds?: string; noSecrets?: boolean } = {}) {
   const home = await tempHome();
   const store = new TokenStore(home);
+  let secretsFile: string | undefined;
+  if (!opts.noSecrets) {
+    secretsFile = path.join(home, "secrets.yaml");
+    await writeFile(secretsFile, `moodle:\n  ${opts.creds ?? `username: "student1"\n  password: "pa55word!"`}\n`);
+  }
   const { fetch, calls } = fakeFetch(routes);
-  const session = new Session({ url: URL_, envToken, store, log: silentLog, fetch });
+  const session = new Session({ url: URL_, store, secretsFile, log: silentLog, fetch });
   await session.init();
-  return { session, store, calls };
+  return { session, store, calls, home };
 }
 
 describe("Session", () => {
-  it("logs in via token.php with the mobile service and stores only the token", async () => {
+  it("logs in from the secrets file via token.php (mobile service) and stores only the token", async () => {
     const { session, store, calls } = await setup({
-      "/login/token.php": () => ({ token: "newtoken123", privatetoken: "priv456789" }),
+      "/login/token.php": () => ({ token: "newtoken123", privatetoken: "priv456789abc" }),
       core_webservice_get_site_info: () => SITE_INFO,
     });
-    const info = await session.login("student1", "pa55word!");
+    const info = await session.login();
     expect(info.fullname).toBe("Test Student");
 
-    const tokenCall = calls[0]!;
-    expect(tokenCall.body.get("service")).toBe("moodle_mobile_app");
+    expect(calls[0]!.body.get("service")).toBe("moodle_mobile_app");
+    expect(calls[0]!.body.get("username")).toBe("student1");
     expect(calls[1]!.body.get("wstoken")).toBe("newtoken123");
 
     const raw = await readFile(store.location, "utf8");
     expect(raw).toContain("newtoken123");
     expect(raw).not.toContain("pa55word!");
-    expect(session.tokenSource).toBe("store");
+    expect(raw).not.toContain("priv456789abc"); // privatetoken is never stored
   });
 
-  it("reports INVALID_LOGIN and keeps the previous state", async () => {
+  it("drops fields older versions stored (privatetoken) on the next write", async () => {
+    const { store } = await setup({});
+    await writeFile(
+      store.location,
+      JSON.stringify({ [URL_]: { url: URL_, token: "t1", privatetoken: "legacy-private", username: "u", createdAt: "" } }),
+    );
+    expect(await store.get(URL_)).not.toHaveProperty("privatetoken");
+    await store.set({ url: "https://other.test", token: "t2", username: "v", createdAt: "" });
+    expect(await readFile(store.location, "utf8")).not.toContain("legacy-private");
+  });
+
+  it("reports INVALID_LOGIN and stays signed out", async () => {
     const { session } = await setup({
       "/login/token.php": () => ({ error: "Ви не пройшли ідентифікацію", errorcode: "invalidlogin" }),
     });
-    await expect(session.login("x", "y")).rejects.toMatchObject({ code: "INVALID_LOGIN" });
+    await expect(session.login()).rejects.toMatchObject({ code: "INVALID_LOGIN" });
     expect(session.hasToken()).toBe(false);
   });
 
+  it("CREDENTIALS_MISSING when no secrets file is configured", async () => {
+    const { session, calls } = await setup({}, { noSecrets: true });
+    expect(session.canLogin).toBe(false);
+    await expect(session.login()).rejects.toMatchObject({ code: "CREDENTIALS_MISSING" });
+    expect(calls).toHaveLength(0);
+  });
+
   it("status() never throws and explains why it is signed out", async () => {
-    const { session } = await setup({
+    const { session, store } = await setup({
       core_webservice_get_site_info: () => ({ exception: "e", errorcode: "invalidtoken", message: "Invalid token" }),
-    }, "expiredtoken1");
+    });
+    await store.set({ url: URL_, token: "expiredtoken1", username: "s", createdAt: "" });
+    await session.refresh();
     const s = await session.status();
     expect(s.signedIn).toBe(false);
-    expect(s.tokenSource).toBe("env");
     expect(s.reason).toMatch(/AUTH_REQUIRED/);
   });
 
@@ -63,10 +88,17 @@ describe("Session", () => {
     expect(session.hasToken()).toBe(false);
   });
 
-  it("logout cannot remove an env token and says so", async () => {
-    const { session } = await setup({}, "envtoken123");
-    const r = await session.logout();
-    expect(r.note).toMatch(/MOODLE_TOKEN/);
-    expect(session.hasToken()).toBe(true);
+  it("logout removes the token and disables auto-login until the next login", async () => {
+    const { session } = await setup({
+      "/login/token.php": () => ({ token: "tok-abc-123" }),
+      core_webservice_get_site_info: () => SITE_INFO,
+    });
+    await session.login();
+    expect(session.canAutoLogin).toBe(true);
+    await expect(session.logout()).resolves.toEqual({ removed: true });
+    expect(session.hasToken()).toBe(false);
+    expect(session.canAutoLogin).toBe(false);
+    await session.login();
+    expect(session.canAutoLogin).toBe(true);
   });
 });

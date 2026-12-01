@@ -9,7 +9,6 @@ const boolish = z
 
 const EnvSchema = z.object({
   MOODLE_URL: z.string().url().default("https://mdl.kntu.net.ua"),
-  MOODLE_TOKEN: z.string().optional(),
   MOODLE_TOOLS: z.string().optional(),
   MOODLE_READ_ONLY: boolish,
   MOODLE_LANG: z.string().optional(),
@@ -24,8 +23,6 @@ export type LogLevel = "error" | "warn" | "info" | "debug";
 export interface Config {
   /** Site root without trailing slash, e.g. https://mdl.kntu.net.ua */
   url: string;
-  /** Token from env (takes precedence over the token store). */
-  envToken: string | undefined;
   /** null = all tools allowed; otherwise an explicit allowlist of tool names. */
   toolAllowlist: Set<string> | null;
   readOnly: boolean;
@@ -61,7 +58,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
   return {
     url: e.MOODLE_URL.replace(/\/+$/, ""),
-    envToken: e.MOODLE_TOKEN?.trim() || undefined,
     toolAllowlist,
     readOnly: e.MOODLE_READ_ONLY,
     lang: e.MOODLE_LANG,
