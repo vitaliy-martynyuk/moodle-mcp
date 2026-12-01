@@ -72,7 +72,7 @@ GH_TOKEN="$(node scripts/read-secret.cjs github.readToken)" gh pr list
 # writes (PRs, merges, releases)
 GH_TOKEN="$(node scripts/read-secret.cjs github.writeToken)" gh pr create ...
 
-# git push without storing credentials
+# git push without storing credentials (or just: scripts/push.sh <args>)
 B=$(printf 'x-access-token:%s' "$(node scripts/read-secret.cjs github.writeToken)" | base64 -w0)
 GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 \
   GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
@@ -92,7 +92,24 @@ The server must never read `secrets.yaml`, because it has to run from npm withou
 If a token gets a 401, tell the user which key failed and ask them to update `secrets.yaml`. Don't
 try to repair the value.
 
-## Repo / git
-- Remote: `origin` = https://github.com/vitaliy-martynyuk/moodle-mcp (private), default branch `main`.
-- Do new work on feature branches and open PRs. Merge or release only when the user asks.
-- End commit messages with the `Co-Authored-By` attribution line.
+## Development flow (mandatory)
+
+Remote: `origin` = https://github.com/vitaliy-martynyuk/moodle-mcp (private). Long-lived branches are
+`main` (released) and `develop` (integration). **Never commit directly to either.**
+
+1. Branch from an up-to-date `develop`: `feature/<name>` (or `fix/<name>`, `chore/<name>`). Use one branch per feature.
+2. Commit, run `npm run typecheck && npm test`, then push: `scripts/push.sh -u origin <branch>`.
+3. Open a PR **into `develop`** and merge it (merge commit), deleting the feature branch.
+4. Open a PR **from `develop` into `main`** and merge it (merge commit).
+5. Sync locally: `git switch develop && git pull`. Keep `main` == `develop` after a release merge.
+
+```bash
+GH_TOKEN="$(node scripts/read-secret.cjs github.writeToken)" gh pr create --base develop --head feature/x --title "…" --body "…"
+GH_TOKEN="$(node scripts/read-secret.cjs github.writeToken)" gh pr merge <n> --merge --delete-branch
+GH_TOKEN="$(node scripts/read-secret.cjs github.writeToken)" gh pr create --base main --head develop --title "Release: …" --body "…"
+GH_TOKEN="$(node scripts/read-secret.cjs github.writeToken)" gh pr merge <n> --merge
+```
+
+The user set this flow (2026-12-01), including the merges, so finishing a feature means running all five steps.
+Releases and tags happen only when asked. PR bodies end with the Claude Code attribution line, and
+commit messages end with the `Co-Authored-By` line.
