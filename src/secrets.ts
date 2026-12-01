@@ -40,7 +40,7 @@ export async function readMoodleCredentials(file: string): Promise<MoodleCredent
   if (!username || !password) {
     throw new MoodleError(
       "CREDENTIALS_MISSING",
-      `Fill in moodle.username and moodle.password in ${file} (see secrets.example.yaml).`,
+      `Fill in moodle.username and moodle.password in ${file} (run the sync-secrets skill to add missing fields).`,
     );
   }
   return { username, password };

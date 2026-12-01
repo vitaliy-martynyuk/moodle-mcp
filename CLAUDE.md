@@ -54,8 +54,14 @@ Run `typecheck` and `test` before committing. Tests never hit the real site; use
 ## secrets.yaml
 
 Local sensitive values live in **`secrets.yaml`** at the repo root. It is **gitignored**; never commit it,
-print it, or paste its values into chat, logs, commit messages or files. `secrets.example.yaml` is the
-committed template. Add new keys there with empty values.
+print it, open it with Read/cat, or paste its values into chat, logs, commit messages or files.
+
+- **Schema (source of truth, committed):** `.claude/skills/sync-secrets/secrets.schema.yaml` lists every field
+  with a description and `usedBy`.
+- **Generate or extend:** the `sync-secrets` skill (`node .claude/skills/sync-secrets/sync.mjs`, `--check` for a dry run).
+  It creates the file if missing and adds `""` placeholders for new fields. Existing content is never changed
+  (it inserts text and verifies all existing values parse identically).
+- **Adding a secret:** add it to the schema, use it in code, run `sync-secrets`, and ask the user to fill it in.
 
 Current keys:
 
