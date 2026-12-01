@@ -1,0 +1,22 @@
+{
+  "name": "kntu-moodle-mcp",
+  "owner": { "name": "vitaliy-martynyuk" },
+  "description": "Project-local plugins for the KNTU Moodle MCP: Moodle skills, GitHub workflow skills, and dev tooling.",
+  "plugins": [
+    {
+      "name": "moodle",
+      "source": "./plugins/moodle",
+      "description": "Student skills for the KNTU Moodle (mdl.kntu.net.ua), backed by the kntu-moodle MCP server."
+    },
+    {
+      "name": "github",
+      "source": "./plugins/github",
+      "description": "GitHub development-flow skills (feature → develop → main)."
+    },
+    {
+      "name": "tooling",
+      "source": "./plugins/tooling",
+      "description": "Project tooling helpers, e.g. generating secrets.yaml."
+    }
+  ]
+}

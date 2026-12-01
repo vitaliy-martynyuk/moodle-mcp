@@ -7,8 +7,8 @@ before adding tools, skills or agents. Current status is in its §11 roadmap.
 ## Architecture in one screen
 
 ```
-AGENTS  .claude/agents/*.md        compose skills in sequence; strict `tools:` allowlist (hard boundary)
-SKILLS  .claude/skills/*/SKILL.md  one capability each, own tool pool; read and write are separate skills
+AGENTS  plugins/<group>/agents/*.md  compose skills in sequence; strict `tools:` allowlist (hard boundary)
+SKILLS  plugins/<group>/skills/*/SKILL.md  one capability each, own tool pool; read and write are separate skills
 SERVER  src/                       atomic MCP tools over Moodle Web Services (REST, moodle_mobile_app token)
 ```
 
@@ -39,6 +39,24 @@ Server layers. Each may only call the layer below it:
 - **Manifest:** after adding or renaming tools, run `npm run manifest` and commit `tools.manifest.json`.
   Skills and agents reference tools as `mcp__kntu-moodle__<name>`.
 
+## Skills = project-local plugins
+
+Claude Code doesn't load skills from nested folders, so skill groups are **plugins** (ARCHITECTURE §6a):
+
+| Group | Folder | Invoked as | Holds |
+|---|---|---|---|
+| moodle | `plugins/moodle/skills/<name>/` | `/moodle:<name>` | Moodle student skills (one capability, own tool pool) |
+| github | `plugins/github/skills/<name>/` | `/github:<name>` | dev-flow skills |
+| tooling | `plugins/tooling/skills/<name>/` | `/tooling:<name>` | project helpers (`sync-secrets`) |
+
+- **New skill:** `plugins/<group>/skills/<name>/SKILL.md` with frontmatter `name: <name>` (no group prefix).
+- **Wiring:** `.claude-plugin/marketplace.json` lists the plugins. `.claude/settings.json` registers the marketplace
+  (`directory`, `./`) and enables them. Validate with `claude plugin validate ./`.
+- **Plugins load from a cache** (`~/.claude/plugins/cache/…`, keyed by git commit). After editing plugin files:
+  commit, run `claude plugin marketplace update kntu-moodle-mcp`, then `/reload-plugins`.
+- **Scripts:** a skill's scripts must be run from the **repo** path (`node plugins/<group>/skills/<name>/x.mjs`),
+  never from `${CLAUDE_SKILL_DIR}`, because the cache has no `node_modules`.
+
 ## Commands
 
 ```bash
@@ -56,12 +74,12 @@ Run `typecheck` and `test` before committing. Tests never hit the real site; use
 Local sensitive values live in **`secrets.yaml`** at the repo root. It is **gitignored**; never commit it,
 print it, open it with Read/cat, or paste its values into chat, logs, commit messages or files.
 
-- **Schema (source of truth, committed):** `.claude/skills/sync-secrets/secrets.schema.yaml` lists every field
+- **Schema (source of truth, committed):** `plugins/tooling/skills/sync-secrets/secrets.schema.yaml` lists every field
   with a description and `usedBy`.
-- **Generate or extend:** the `sync-secrets` skill (`node .claude/skills/sync-secrets/sync.mjs`, `--check` for a dry run).
+- **Generate or extend:** the `/tooling:sync-secrets` skill (`node plugins/tooling/skills/sync-secrets/sync.mjs`, `--check` for a dry run).
   It creates the file if missing and adds `""` placeholders for new fields. Existing content is never changed
   (it inserts text and verifies all existing values parse identically).
-- **Adding a secret:** add it to the schema, use it in code, run `sync-secrets`, and ask the user to fill it in.
+- **Adding a secret:** add it to the schema, use it in code, run `/tooling:sync-secrets`, and ask the user to fill it in.
 
 Current keys:
 

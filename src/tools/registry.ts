@@ -138,7 +138,7 @@ export async function runTool(def: AnyToolDefinition, args: unknown, ctx: ToolCo
 }
 
 const NEXT_STEP: Partial<Record<string, string>> = {
-  AUTH_REQUIRED: "run the `moodle-login` skill (login tool)",
+  AUTH_REQUIRED: "run the `moodle:login` skill (login tool)",
   CREDENTIALS_MISSING:
     "the user must fill in moodle.username and moodle.password in secrets.yaml (MOODLE_SECRETS_FILE must point at it)",
   INVALID_LOGIN: "the user must correct moodle.username / moodle.password in secrets.yaml (or the account is locked)",

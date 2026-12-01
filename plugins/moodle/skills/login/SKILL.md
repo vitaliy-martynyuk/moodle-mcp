@@ -1,5 +1,5 @@
 ---
-name: moodle-login
+name: login
 description: Check or establish the student's sign-in to the KNTU Moodle (mdl.kntu.net.ua), and sign out on request. Use before any other Moodle skill when unsure whether the session works, whenever a Moodle tool returns AUTH_REQUIRED, or when the user asks to log in / log out / "who am I on Moodle".
 allowed-tools: mcp__kntu-moodle__auth_status mcp__kntu-moodle__login mcp__kntu-moodle__whoami
 ---

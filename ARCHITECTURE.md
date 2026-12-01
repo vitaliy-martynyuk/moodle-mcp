@@ -4,9 +4,9 @@ A system that lets AI agents work with **https://mdl.kntu.net.ua** (Kherson Nati
 University Moodle) on behalf of a signed-in **student**. It has three layers:
 
 ```
- AGENTS   (.claude/agents/*.md)   orchestrate: pick skills, run them in sequence, scoped permissions
+ AGENTS   (plugins/<group>/agents/*.md)   orchestrate: pick skills, run them in sequence, scoped permissions
     │ invoke
- SKILLS   (.claude/skills/*/SKILL.md)  one capability each, with its own pool of allowed MCP tools
+ SKILLS   (plugins/<group>/skills/*/SKILL.md)  one capability each, with its own pool of allowed MCP tools
     │ call
  MCP SERVER  (src/)   atomic, typed tools over Moodle Web Services; enforces scope + write confirmation
     │ HTTPS
@@ -72,7 +72,7 @@ Verified against current Claude Code docs ([skills](https://code.claude.com/docs
 2. Write tools are **never** placed in any skill's `allowed-tools`, so they are never pre-approved.
    CI checks this (§8).
 3. Skills don't call each other. **Agents (or the main session) chain skills.** A skill declares its
-   prerequisites. For example, a tool returning `AUTH_REQUIRED` tells the caller to run `moodle-login`.
+   prerequisites. For example, a tool returning `AUTH_REQUIRED` tells the caller to run `moodle:login`.
 
 ---
 
@@ -165,41 +165,41 @@ content for agents). The MCP *prompts* from the earlier draft are replaced by sk
 
 ## 6. Skills: one capability, one tool pool
 
-Each skill is `.claude/skills/<name>/SKILL.md`. It holds instructions on how to perform the capability
+Each skill is `plugins/<group>/skills/<name>/SKILL.md` inside a project-local plugin (§6a), invoked as `/<group>:<name>`. It holds instructions on how to perform the capability
 well, its prerequisites, and its tool pool. Read and write capabilities are **separate skills**, so an
 agent can be given reading power without writing power.
 
 | Skill | Tool pool | Writes |
 |---|---|---|
-| `moodle-login` | `auth_status`, `login`, `logout`, `whoami` | — |
-| `moodle-courses` | `list_courses`, `get_course`, `search_course_content` | — |
-| `moodle-deadlines` | `get_upcoming_deadlines`, `list_calendar_events`, `list_courses` | — |
-| `moodle-assignments-read` | `list_assignments`, `get_assignment` | — |
-| `moodle-assignment-submit` | `get_assignment`, `save_assignment_draft`, `remove_assignment_submission`, `submit_assignment` | ✍️ |
-| `moodle-grades` | `get_grades_overview`, `get_course_grades` | — |
-| `moodle-quizzes-read` | `list_quizzes`, `get_quiz_results` | — |
-| `moodle-files-read` | `list_course_files`, `download_file`, `read_file` | — |
-| `moodle-file-upload` | `upload_private_file` | ✍️ |
-| `moodle-forums-read` | `list_discussions`, `get_discussion` | — |
-| `moodle-forum-post` | `get_discussion`, `reply_to_discussion`, `start_discussion` | ✍️ |
-| `moodle-messages-read` | `list_conversations`, `get_conversation`, `get_notifications` | — |
-| `moodle-message-send` | `get_conversation`, `send_message` | ✍️ |
-| `moodle-notifications-manage` | `get_notifications`, `mark_notifications_read` | ✍️ |
-| `moodle-progress` | `get_course_progress` | — |
-| `moodle-progress-update` | `get_course_progress`, `mark_activity_done` | ✍️ |
-| `moodle-study-prep` | `list_courses`, `get_course`, `list_quizzes`, `read_file`, `get_quiz_results` | — |
+| `moodle:login` | `auth_status`, `login`, `logout`, `whoami` | — |
+| `moodle:courses` | `list_courses`, `get_course`, `search_course_content` | — |
+| `moodle:deadlines` | `get_upcoming_deadlines`, `list_calendar_events`, `list_courses` | — |
+| `moodle:assignments-read` | `list_assignments`, `get_assignment` | — |
+| `moodle:assignment-submit` | `get_assignment`, `save_assignment_draft`, `remove_assignment_submission`, `submit_assignment` | ✍️ |
+| `moodle:grades` | `get_grades_overview`, `get_course_grades` | — |
+| `moodle:quizzes-read` | `list_quizzes`, `get_quiz_results` | — |
+| `moodle:files-read` | `list_course_files`, `download_file`, `read_file` | — |
+| `moodle:file-upload` | `upload_private_file` | ✍️ |
+| `moodle:forums-read` | `list_discussions`, `get_discussion` | — |
+| `moodle:forum-post` | `get_discussion`, `reply_to_discussion`, `start_discussion` | ✍️ |
+| `moodle:messages-read` | `list_conversations`, `get_conversation`, `get_notifications` | — |
+| `moodle:message-send` | `get_conversation`, `send_message` | ✍️ |
+| `moodle:notifications-manage` | `get_notifications`, `mark_notifications_read` | ✍️ |
+| `moodle:progress` | `get_course_progress` | — |
+| `moodle:progress-update` | `get_course_progress`, `mark_activity_done` | ✍️ |
+| `moodle:study-prep` | `list_courses`, `get_course`, `list_quizzes`, `read_file`, `get_quiz_results` | — |
 
 Example: a read skill
 
 ```markdown
 ---
-name: moodle-deadlines
+name: moodle:deadlines
 description: List the student's upcoming Moodle deadlines (assignments, quizzes, events) across
   courses, sorted by due date. Use for "what's due", "deadlines this week", planning.
 allowed-tools: mcp__kntu-moodle__get_upcoming_deadlines mcp__kntu-moodle__list_calendar_events mcp__kntu-moodle__list_courses
 disallowed-tools: <generated: every other mcp__kntu-moodle__* tool>
 ---
-Prerequisite: if any tool returns AUTH_REQUIRED, stop and report that `moodle-login` is needed.
+Prerequisite: if any tool returns AUTH_REQUIRED, stop and report that `moodle:login` is needed.
 1. Call get_upcoming_deadlines with days=<requested, default 14>.
 2. Group by course, sort by due time (Europe/Kyiv), flag overdue / < 48h …
 ```
@@ -208,7 +208,7 @@ Example: a write skill. The write tools are **not** in `allowed-tools`, so they 
 
 ```markdown
 ---
-name: moodle-assignment-submit
+name: moodle:assignment-submit
 description: Save a draft or submit files/text to a Moodle assignment. Every save/submit is
   confirmed by the user in a dialog.
 allowed-tools: mcp__kntu-moodle__get_assignment
@@ -222,6 +222,33 @@ disallowed-tools: <generated: every mcp__kntu-moodle__* tool outside this skill'
 Generated parts (`disallowed-tools`, tool names) come from the registry via `npm run gen:skills`.
 Skill instructions are written by hand.
 
+### 6a. Skill groups as project-local plugins
+
+**Decided (2026-12-02):** Claude Code only discovers project skills at `.claude/skills/<name>/SKILL.md`, one
+level deep (a nested probe in a grouping folder was not picked up). Skills are therefore grouped as
+**plugins** inside the repo, served by a local marketplace:
+
+```
+.claude-plugin/marketplace.json       marketplace "kntu-moodle-mcp" → ./plugins/{moodle,github,tooling}
+.claude/settings.json                 extraKnownMarketplaces (directory "./") + enabledPlugins (committed)
+plugins/
+  moodle/   .claude-plugin/plugin.json   skills/<name>/SKILL.md → /moodle:<name>   (Moodle student skills)
+  github/   .claude-plugin/plugin.json   skills/…               → /github:<name>   (dev-flow skills, none yet)
+  tooling/  .claude-plugin/plugin.json   skills/sync-secrets/   → /tooling:sync-secrets (project helpers)
+```
+
+- **Naming:** a skill's frontmatter `name` is the part after the colon (`name: login` → `/moodle:login`).
+  Plugin-level `agents/` can hold the §8 agents later.
+- **Plugins are cached:** Claude Code copies each plugin into `~/.claude/plugins/cache/<marketplace>/<plugin>/<git-sha>/`
+  and loads it from there. Consequences:
+  - Scripts a skill runs must be executed **from the repo** (e.g. `node plugins/tooling/skills/sync-secrets/sync.mjs`),
+    because the cache has no `node_modules` and may hold an older schema.
+  - After changing plugin files: commit, then `claude plugin marketplace update kntu-moodle-mcp` and `/reload-plugins`.
+- **Caveat for §8:** plugin subagents ignore `permissionMode`, `mcpServers` and `hooks` in their frontmatter.
+  The `tools:` allowlist still applies. If an agent needs a scoped server instance, it can live in `.claude/agents/` instead.
+- **Onboarding:** a new developer trusts the folder once, and Claude Code offers the project's marketplace and plugins.
+  The fallback is `claude plugin install <name>@kntu-moodle-mcp --scope project`.
+
 ---
 
 ## 7. Login as a standalone skill
@@ -230,7 +257,7 @@ Skill instructions are written by hand.
 `moodle.password`), and the server signs in by itself:
 
 ```
-moodle-login skill → login tool (no arguments)
+moodle:login skill → login tool (no arguments)
   → server reads moodle.* from MOODLE_SECRETS_FILE (set to secrets.yaml in .mcp.json)
   → password registered for redaction immediately; POST /login/token.php (service=moodle_mobile_app)
   → token saved to the token store; tool returns "Signed in as <fullname>"
@@ -269,9 +296,9 @@ tools: Skill, mcp__kntu-moodle__auth_status, mcp__kntu-moodle__login, mcp__kntu-
        mcp__kntu-moodle__get_upcoming_deadlines, mcp__kntu-moodle__list_calendar_events,
        mcp__kntu-moodle__list_courses, mcp__kntu-moodle__list_assignments, mcp__kntu-moodle__get_assignment
 disallowedTools: Agent, Bash, Write, Edit
-skills: [moodle-login, moodle-deadlines, moodle-assignments-read]
+skills: [moodle:login, moodle:deadlines, moodle:assignments-read]
 ---
-Sequence: moodle-login (only if auth_status says signed out) → moodle-deadlines → moodle-assignments-read
+Sequence: moodle:login (only if auth_status says signed out) → moodle:deadlines → moodle:assignments-read
 for each item due within 7 days → report sorted by due date.
 ```
 
@@ -330,10 +357,13 @@ moodle-mcp/
 │  ├─ cache/       ttlCache.ts
 │  └─ format/      html.ts  markdown.ts  time.ts
 ├─ .claude/
-│  ├─ settings.json            # generated permissions.ask for write tools + PreToolUse hook
-│  ├─ hooks/confirm-writes.mjs # PreToolUse: force "ask" on kind=write tools (belt and braces)
-│  ├─ skills/<skill>/SKILL.md  # §6
-│  └─ agents/<agent>.md        # §8 (designed later)
+│  ├─ settings.json            # marketplace + enabledPlugins; later: permissions.ask for write tools + PreToolUse hook
+│  └─ hooks/confirm-writes.mjs # PreToolUse: force "ask" on kind=write tools (belt and braces)
+├─ .claude-plugin/marketplace.json   # local marketplace (§6a)
+├─ plugins/
+│  ├─ moodle/skills/<name>/SKILL.md  # §6, /moodle:<name>; agents/<agent>.md later (§8)
+│  ├─ github/skills/…                # /github:<name>
+│  └─ tooling/skills/sync-secrets/   # /tooling:sync-secrets (+ secrets.schema.yaml, sync.mjs)
 ├─ scripts/
 │  ├─ gen-manifest.ts          # registry → tools.manifest.json (name, kind, ws functions)
 │  ├─ gen-skills.ts            # fills generated frontmatter in skills
@@ -360,7 +390,7 @@ MOODLE_LOG_LEVEL=info
 ## 11. Roadmap
 1. **Phase 0: skeleton. ✅ done (2026-12-01).** Config, logger with redaction, `MoodleClient` (throttle,
    retry, error mapping), token store, CLI login, `auth_status`/`login`/`logout`/`whoami`, tool registry
-   + `tools.manifest.json`, `moodle-login` skill, 27 tests.
+   + `tools.manifest.json`, `moodle:login` skill, 27 tests.
    Interim choices, to be revisited:
    - The token store is a JSON file (`~/.kntu-moodle-mcp/tokens.json`). The keychain backend comes in Phase 4.
    - ~~The `login` tool returns the terminal command.~~ Superseded: it signs in from `secrets.yaml`, with automatic re-login (§7).

@@ -1,0 +1,15 @@
+{
+  "enabledPlugins": {
+    "moodle@kntu-moodle-mcp": true,
+    "github@kntu-moodle-mcp": true,
+    "tooling@kntu-moodle-mcp": true
+  },
+  "extraKnownMarketplaces": {
+    "kntu-moodle-mcp": {
+      "source": {
+        "source": "directory",
+        "path": "./"
+      }
+    }
+  }
+}
