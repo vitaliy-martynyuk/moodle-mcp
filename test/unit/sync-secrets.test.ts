@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -95,6 +96,14 @@ moodle:
     expect(r.text.startsWith(`moodle:\r\n  username: "u"\r\n  password: "p"\r\n`)).toBe(true);
     expect(r.text.replace(/\r\n/g, "")).not.toContain("\n");
     expect(parse(r.text)).toEqual({ moodle: { username: "u", password: "p" }, github: { readToken: "" } });
+  });
+
+  it("the skill files are committable (not gitignored) while secrets.yaml is ignored", () => {
+    const ignored = (p: string) => spawnSync("git", ["check-ignore", "-q", p], { cwd: path.resolve(__dirname, "../..") }).status === 0;
+    for (const f of ["SKILL.md", "sync.mjs", "secrets.schema.yaml"]) {
+      expect(ignored(`.claude/skills/sync-secrets/${f}`), `${f} must not be gitignored`).toBe(false);
+    }
+    expect(ignored("secrets.yaml")).toBe(true);
   });
 
   it("the committed schema covers every key the code reads", async () => {
