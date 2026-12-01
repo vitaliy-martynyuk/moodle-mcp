@@ -93,6 +93,18 @@ describe("guard-git: decide", () => {
     "npm test && git push origin develop",
   ])("denies %j", (cmd) => expect(decide(cmd, "feature/x")?.decision).toBe("deny"));
 
+  it("doesn't mistake quoted text or heredoc bodies for commands", () => {
+    const msg =
+      'git commit -q -m "feat: x" -m "- guard: denies --no-verify / commit -n,\n  and git push origin develop"';
+    expect(decide(msg, "feature/x")).toBeNull();
+    expect(
+      decide("cat >> README.md <<'EOF'\nNever run git push origin main or git commit --no-verify.\nEOF\n"),
+    ).toBeNull();
+    // …but real flags outside the quotes are still caught
+    expect(decide('git commit -m "feat: x" --no-verify', "feature/x")?.decision).toBe("deny");
+    expect(decide('echo "ok" && git push origin develop', "feature/x")?.decision).toBe("deny");
+  });
+
   it("denies a bare push while on a protected branch", () => {
     expect(decide("git push", "develop")?.decision).toBe("deny");
     expect(decide("git push", "feature/x")).toBeNull();
