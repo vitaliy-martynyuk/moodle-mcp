@@ -41,7 +41,7 @@ describe("MCP server (in-memory)", () => {
     const who = await client.callTool({ name: "whoami", arguments: {} });
     expect(who.isError).toBe(true);
     expect(text(who)).toMatch(/^AUTH_REQUIRED/);
-    expect(text(who)).toContain("moodle-login");
+    expect(text(who)).toContain("moodle:login");
   });
 
   it("signed in: whoami returns structured profile, the token never appears in output", async () => {

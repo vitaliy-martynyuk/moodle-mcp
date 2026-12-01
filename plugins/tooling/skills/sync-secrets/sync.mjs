@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 // Creates or extends secrets.yaml from secrets.schema.yaml (next to this script).
 //
-//   node .claude/skills/sync-secrets/sync.mjs [--check] [path/to/secrets.yaml]
+//   node plugins/tooling/skills/sync-secrets/sync.mjs [--check] [path/to/secrets.yaml]
+//   (or the /tooling:sync-secrets skill)
 //
 // - Missing file   → created with every field as an empty "" placeholder.
 // - Existing file  → only missing sections/fields are added. Existing values, comments, order and
 //                    quoting are left exactly as they are. Unknown keys are kept and reported.
 // - Prints key NAMES only, never values.
 // - --check        → dry run: report what would change; exit 1 if the file is missing or outdated.
+import { existsSync } from "node:fs";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -15,7 +17,7 @@ import { isMap, isScalar, parse, parseDocument } from "yaml";
 
 const HEADER = [
   " Local secrets. GITIGNORED: never commit, print, or paste these values anywhere.",
-  " Generated and extended by the `sync-secrets` skill from .claude/skills/sync-secrets/secrets.schema.yaml.",
+  " Generated and extended by the /tooling:sync-secrets skill from plugins/tooling/skills/sync-secrets/secrets.schema.yaml.",
   " Fill in the empty values and keep them quoted. Re-running sync never changes values you've filled in.",
 ].join("\n");
 
@@ -152,11 +154,25 @@ export function syncSecrets(schemaText, existingText) {
   return { text, created: false, changed: text !== src, added, toFill, unknown };
 }
 
+/** Repo root = nearest ancestor with a .git entry: from this script first (in-place plugin), then from cwd. */
+function findRepoRoot(here) {
+  for (const start of [here, process.cwd()]) {
+    let dir = path.resolve(start);
+    for (;;) {
+      if (existsSync(path.join(dir, ".git"))) return dir;
+      const parent = path.dirname(dir);
+      if (parent === dir) break;
+      dir = parent;
+    }
+  }
+  return process.cwd();
+}
+
 async function main() {
   const args = process.argv.slice(2);
   const check = args.includes("--check");
   const here = path.dirname(fileURLToPath(import.meta.url));
-  const target = path.resolve(args.find((a) => !a.startsWith("--")) ?? path.join(here, "..", "..", "..", "secrets.yaml"));
+  const target = path.resolve(args.find((a) => !a.startsWith("--")) ?? path.join(findRepoRoot(here), "secrets.yaml"));
 
   const schemaText = await readFile(path.join(here, "secrets.schema.yaml"), "utf8");
   let existing = null;

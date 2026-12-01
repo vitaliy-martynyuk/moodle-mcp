@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse } from "yaml";
 
-const SKILL_DIR = path.resolve(__dirname, "../../.claude/skills/sync-secrets");
+const SKILL_DIR = path.resolve(__dirname, "../../plugins/tooling/skills/sync-secrets");
 type SyncResult = { text: string; created: boolean; changed: boolean; added: string[]; toFill: string[]; unknown: string[] };
 const modulePath = path.join(SKILL_DIR, "sync.mjs");
 const { syncSecrets } = (await import(modulePath)) as { syncSecrets: (schema: string, existing: string | null) => SyncResult };
@@ -101,7 +101,7 @@ moodle:
   it("the skill files are committable (not gitignored) while secrets.yaml is ignored", () => {
     const ignored = (p: string) => spawnSync("git", ["check-ignore", "-q", p], { cwd: path.resolve(__dirname, "../..") }).status === 0;
     for (const f of ["SKILL.md", "sync.mjs", "secrets.schema.yaml"]) {
-      expect(ignored(`.claude/skills/sync-secrets/${f}`), `${f} must not be gitignored`).toBe(false);
+      expect(ignored(`plugins/tooling/skills/sync-secrets/${f}`), `${f} must not be gitignored`).toBe(false);
     }
     expect(ignored("secrets.yaml")).toBe(true);
   });

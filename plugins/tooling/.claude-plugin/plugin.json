@@ -1,0 +1,4 @@
+{
+  "name": "tooling",
+  "description": "Project tooling helpers, e.g. generating secrets.yaml."
+}
