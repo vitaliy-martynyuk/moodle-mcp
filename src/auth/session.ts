@@ -4,6 +4,7 @@ import { MoodleClient } from "../moodle/client.js";
 import { MoodleError, mapMoodleError } from "../moodle/errors.js";
 import type { SiteInfo } from "../moodle/types.js";
 import { toFormBody } from "../moodle/params.js";
+import { readMoodleCredentials } from "../secrets.js";
 import type { TokenStore } from "./tokenStore.js";
 
 export type TokenSource = "env" | "store" | "none";
@@ -24,13 +25,15 @@ export interface AuthStatus {
 
 /**
  * Owns the current token and cached site info. One per server process.
- * Login with a password is only done from the CLI (or, later, from a local browser page),
- * never through a tool argument, so the model never sees the password.
+ * Passwords never travel through tool arguments or output. Sign-in uses either the CLI prompt
+ * or credentials read server-side from the secrets file (MOODLE_SECRETS_FILE).
  */
 export class Session {
   private token: string | null = null;
   private source: TokenSource = "none";
   private siteInfo: { value: SiteInfo; at: number } | null = null;
+  /** Set by logout(): suppresses automatic re-login until an explicit login. */
+  private signedOutByUser = false;
   readonly client: MoodleClient;
 
   constructor(
@@ -42,6 +45,8 @@ export class Session {
       timeoutMs?: number;
       log?: Logger | undefined;
       fetch?: typeof fetch;
+      /** secrets.yaml with moodle.username/password; enables loginFromSecrets / auto re-login. */
+      secretsFile?: string | undefined;
     },
   ) {
     this.client = new MoodleClient({
@@ -138,6 +143,7 @@ export class Session {
       throw res.error || res.errorcode ? mapMoodleError(res) : new MoodleError("MOODLE_ERROR", "Login failed.");
     }
 
+    this.signedOutByUser = false;
     const previous = { token: this.token, source: this.source };
     this.setToken(res.token, "store");
     registerSecret(res.privatetoken);
@@ -159,9 +165,34 @@ export class Session {
     }
   }
 
+  /** True when credentials can be read from a secrets file, so sign-in needs no user action. */
+  get canLoginFromSecrets(): boolean {
+    return Boolean(this.opts.secretsFile) && this.source !== "env";
+  }
+
+  /** Automatic (unprompted) re-login is allowed unless the user explicitly signed out. */
+  get canAutoLogin(): boolean {
+    return this.canLoginFromSecrets && !this.signedOutByUser;
+  }
+
+  get secretsFile(): string | undefined {
+    return this.opts.secretsFile;
+  }
+
+  /** Signs in with moodle.username/password from the secrets file. Throws CREDENTIALS_MISSING if unusable. */
+  async loginFromSecrets(): Promise<SiteInfo> {
+    if (!this.opts.secretsFile) {
+      throw new MoodleError("CREDENTIALS_MISSING", "No secrets file configured (MOODLE_SECRETS_FILE).");
+    }
+    const { username, password } = await readMoodleCredentials(this.opts.secretsFile);
+    this.opts.log?.info(`signing in as ${username} using credentials from the secrets file`);
+    return this.login(username, password);
+  }
+
   /** Forgets the stored token. A token supplied through MOODLE_TOKEN can't be removed from here. */
   async logout(): Promise<{ removed: boolean; note?: string }> {
     const removed = await this.opts.store.delete(this.url);
+    this.signedOutByUser = true;
     if (this.source === "env") {
       return { removed, note: "MOODLE_TOKEN is set in the environment; remove it from the MCP server config to sign out fully." };
     }

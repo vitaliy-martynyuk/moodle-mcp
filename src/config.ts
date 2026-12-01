@@ -16,6 +16,7 @@ const EnvSchema = z.object({
   MOODLE_HOME: z.string().optional(),
   MOODLE_LOG_LEVEL: z.enum(["error", "warn", "info", "debug"]).default("info"),
   MOODLE_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
+  MOODLE_SECRETS_FILE: z.string().optional(),
 });
 
 export type LogLevel = "error" | "warn" | "info" | "debug";
@@ -31,6 +32,11 @@ export interface Config {
   lang: string | undefined;
   /** Directory for token store, audit log, etc. */
   home: string;
+  /**
+   * Absolute path of a secrets.yaml holding moodle.username/password, enabling automatic sign-in.
+   * Unset = credentials are never read from disk (the default for an npm install).
+   */
+  secretsFile: string | undefined;
   logLevel: LogLevel;
   timeoutMs: number;
 }
@@ -62,5 +68,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     home: e.MOODLE_HOME ? path.resolve(e.MOODLE_HOME) : path.join(os.homedir(), ".kntu-moodle-mcp"),
     logLevel: e.MOODLE_LOG_LEVEL,
     timeoutMs: e.MOODLE_TIMEOUT_MS,
+    secretsFile: e.MOODLE_SECRETS_FILE ? path.resolve(e.MOODLE_SECRETS_FILE) : undefined,
   };
 }

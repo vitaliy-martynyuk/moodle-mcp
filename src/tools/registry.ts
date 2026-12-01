@@ -113,9 +113,22 @@ export function registerTools(server: McpServer, tools: readonly AnyToolDefiniti
 }
 
 export async function runTool(def: AnyToolDefinition, args: unknown, ctx: ToolContext): Promise<CallToolResult> {
+  const call = () => def.handler((args ?? {}) as Record<string, unknown>, ctx);
   try {
     await ctx.session.refresh();
-    const out = await def.handler((args ?? {}) as Record<string, unknown>, ctx);
+    let out;
+    try {
+      out = await call();
+    } catch (err) {
+      // Token missing/expired and credentials are configured: sign in once, transparently, then retry.
+      // Auth tools handle sign-in themselves, and an explicit logout disables this.
+      if (!(err instanceof MoodleError) || err.code !== "AUTH_REQUIRED" || def.kind === "auth" || !ctx.session.canAutoLogin) {
+        throw err;
+      }
+      ctx.log.info(`${def.name}: session not valid, re-signing in from the secrets file`);
+      await ctx.session.loginFromSecrets();
+      out = await call();
+    }
     return {
       content: [{ type: "text", text: redact(out.text) }],
       structuredContent: out.data as Record<string, unknown>,
@@ -125,15 +138,19 @@ export async function runTool(def: AnyToolDefinition, args: unknown, ctx: ToolCo
   }
 }
 
+const NEXT_STEP: Partial<Record<string, string>> = {
+  AUTH_REQUIRED: "run the `moodle-login` skill (login tool)",
+  CREDENTIALS_MISSING: "the user must fill in moodle.username and moodle.password in secrets.yaml",
+  INVALID_LOGIN: "the user must correct moodle.username / moodle.password in secrets.yaml (or the account is locked)",
+};
+
 /** Errors are returned to the model (isError) with a stable code it can act on, never thrown. */
 export function toolError(err: unknown, tool: string, log: Logger): CallToolResult {
   const e =
     err instanceof MoodleError ? err : new MoodleError("MOODLE_ERROR", err instanceof Error ? err.message : String(err));
   if (!(err instanceof MoodleError)) log.error(`tool ${tool} failed unexpectedly`, err);
-  const hint =
-    e.code === "AUTH_REQUIRED"
-      ? `\nNext step: run the \`moodle-login\` skill (or \`${loginCommand()}\` in a terminal).`
-      : "";
+  const step = NEXT_STEP[e.code];
+  const hint = step ? `\nNext step: ${step}. Terminal alternative: \`${loginCommand()}\`.` : "";
   return {
     isError: true,
     content: [{ type: "text", text: redact(`${e.code}: ${e.message}${hint}`) }],

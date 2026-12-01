@@ -2,6 +2,7 @@
 export type ErrorCode =
   | "AUTH_REQUIRED" // no token, or token invalid/expired → run the moodle-login skill
   | "INVALID_LOGIN" // wrong username/password at /login/token.php
+  | "CREDENTIALS_MISSING" // no usable moodle.username/password in the secrets file
   | "NOT_ALLOWED" // the student's role/token can't do this
   | "INVALID_PARAMETER" // the caller passed something Moodle rejected (fixable by the model)
   | "MAINTENANCE" // site in maintenance mode

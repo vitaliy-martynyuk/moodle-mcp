@@ -1,7 +1,14 @@
 import { z } from "zod";
+import type { Session } from "../auth/session.js";
+import { loginCommand } from "../cli/command.js";
 import { defineTool, type AnyToolDefinition } from "./registry.js";
 
-import { loginCommand } from "../cli/command.js";
+/** What the model should do to get signed in, given how the server is configured. */
+function signInHint(session: Session): string {
+  return session.canLoginFromSecrets
+    ? "Call the `login` tool: it signs in with the credentials configured in secrets.yaml."
+    : `To sign in, the user runs \`${loginCommand()}\` in a terminal.`;
+}
 
 export const authStatus = defineTool({
   name: "auth_status",
@@ -26,7 +33,7 @@ export const authStatus = defineTool({
     const s = await session.status();
     const text = s.signedIn
       ? `Signed in to ${s.url} as **${s.fullname}** (${s.username}, id ${s.userid}). Token source: ${s.tokenSource}.`
-      : `Not signed in to ${s.url}. ${s.reason ?? ""}\nTo sign in, the user runs \`${loginCommand()}\` in a terminal.`;
+      : `Not signed in to ${s.url}. ${s.reason ?? ""}\n${signInHint(session)}`;
     return { text, data: s };
   },
 });
@@ -35,16 +42,18 @@ export const login = defineTool({
   name: "login",
   title: "Sign in to Moodle",
   description:
-    "Start signing the user in to the KNTU Moodle. Passwords are never passed through this tool: " +
-    "it returns how the user can sign in themselves. Call auth_status afterwards to confirm.",
+    "Sign the user in to the KNTU Moodle. If the server is configured with a secrets file, it signs in " +
+    "automatically with the stored credentials, and the password never appears in arguments or output. Otherwise " +
+    "it returns a terminal command for the user to run. Takes no arguments: never pass or ask for a password.",
   kind: "auth",
   wsFunctions: [],
-  annotations: { readOnlyHint: true, idempotentHint: true },
+  annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   inputSchema: {},
   outputSchema: {
     signedIn: z.boolean(),
-    method: z.enum(["already_signed_in", "cli"]),
+    method: z.enum(["already_signed_in", "secrets", "cli"]),
     command: z.string().optional(),
+    username: z.string().optional(),
     fullname: z.string().optional(),
   },
   async handler(_args, { session }) {
@@ -52,15 +61,22 @@ export const login = defineTool({
     if (s.signedIn) {
       return {
         text: `Already signed in as **${s.fullname}** (${s.username}).`,
-        data: { signedIn: true, method: "already_signed_in" as const, fullname: s.fullname },
+        data: { signedIn: true, method: "already_signed_in" as const, username: s.username, fullname: s.fullname },
       };
     }
-    // Phase 0: terminal sign-in. A browser sign-in page (URL-mode elicitation) comes in a later phase.
+    if (session.canLoginFromSecrets) {
+      // Errors (CREDENTIALS_MISSING, INVALID_LOGIN, NETWORK_ERROR…) surface as tool errors with their code.
+      const info = await session.loginFromSecrets();
+      return {
+        text: `Signed in as **${info.fullname}** (${info.username}) using the credentials from secrets.yaml.`,
+        data: { signedIn: true, method: "secrets" as const, username: info.username, fullname: info.fullname },
+      };
+    }
     return {
       text:
-        `Not signed in. Ask the user to run this in a terminal (it prompts for username and password; ` +
-        `only the resulting token is stored):\n\n    ${loginCommand()}\n\n` +
-        `The server picks up the new token automatically. Then call auth_status to confirm.`,
+        `Not signed in, and no secrets file is configured. Ask the user to add moodle.username/password to ` +
+        `secrets.yaml and set MOODLE_SECRETS_FILE, or to run this in a terminal (only the token is stored):\n\n` +
+        `    ${loginCommand()}\n\nThen call auth_status to confirm.`,
       data: { signedIn: false, method: "cli" as const, command: loginCommand() },
     };
   },
