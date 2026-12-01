@@ -82,7 +82,8 @@ Tests never hit the real site; use `fakeFetch`. Code style is Biome (`biome.json
 | Claude guard | `.claude/hooks/guard-git.mjs` (PreToolUse) | denies Claude: pushes to `main`/`develop`, `--no-verify`/`commit -n`, `core.hooksPath` changes, `gh pr merge`/API merges, and the merge script without the user's ticket |
 | Merge ticket | `.claude/hooks/merge-ticket.mjs` (UserPromptSubmit) | only the user typing `/github:merge <n>` creates a single-use, 15-minute ticket for PR n |
 | CI | `.github/workflows/verify.yml` | the same `verify` on every PR/push in a clean checkout (catches `--no-verify`) |
-| GitHub ruleset (once public) | repo settings | PR-only + required `verify` check on `main`/`develop`, no force-push or deletion |
+| GitHub ruleset (active since 2026-12-02) | repo settings → Rules ("protect main and develop") | `main`/`develop`: PR-only (merge commits), required `verify` check from GitHub Actions, no force-push or deletion, no bypass actors |
+| GitHub secret scanning | repo settings → Security | push protection rejects pushes containing known token formats |
 
 Hooks are installed by `npm install` (`prepare` → `core.hooksPath=.githooks`). **Never** bypass them (`--no-verify`,
 `-n`, `core.hooksPath` changes). If a hook fails, fix the cause.

@@ -426,7 +426,14 @@ PR into develop ─(CI verify)─→ user merges ──…features accumulate…
 | git hooks (`.githooks/`, installed by `npm install`) | `--no-verify`, not installing | fast local feedback; the authoritative local gate is `pre-push` (full verify on exactly the pushed commit) |
 | Claude guard (PreToolUse) + merge tickets (UserPromptSubmit) | editing `.claude/settings.json` | Claude can't push to `main`/`develop`, skip hooks, or merge without the user's typed `/github:merge <n>` (independent of permission mode: auto mode may auto-approve "ask") |
 | CI (`.github/workflows/verify.yml`) | nothing | same checks in a clean checkout; catches bypassed hooks |
-| GitHub ruleset on `main`/`develop` | repo admins | PR-only, required `verify` check, no force-push or deletion. **No required approvals:** PRs are opened with the owner's token, and GitHub doesn't let authors approve their own PRs |
+| GitHub ruleset on `main`/`develop` (active, no bypass actors) | admins editing or deleting the ruleset | PR-only (merge commits), required `verify` check pinned to the GitHub Actions app, no force-push or deletion. **No required approvals:** PRs are opened with the owner's token, and GitHub doesn't let authors approve their own PRs |
+| GitHub secret scanning + push protection | admins | rejects pushes containing known token formats (an extra layer behind our own secret scan) |
+
+**Who can do what (2026-12-02 audit):** nobody can push to, force-push or delete `main`/`develop`; merging requires a green
+`verify`. GitHub can't tell Claude apart from the owner (same token), so "Claude merges only on `/github:merge <n>`" is
+enforced locally (guard + ticket), against accidents, not by GitHub. The write token should not keep *Administration*
+after setup (it can delete rulesets and the repo). Contributors should fork and open PRs from the fork rather than
+become collaborators (personal-repo collaborators can merge any green PR).
 
 Checks (`/tooling:verify`): secrets safety, secret scan (patterns + literal `secrets.yaml` values), Biome lint and
 format, typecheck, tests, build, manifest freshness, plugin validation, secrets schema (warn), commit messages and
