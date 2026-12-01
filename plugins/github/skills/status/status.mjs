@@ -1,7 +1,15 @@
 #!/usr/bin/env node
 // /github:status: read-only overview (read token only).
 //   node plugins/github/skills/status/status.mjs
-import { currentBranch, ghJson, git, gitAuthed, mergeEligibility, parseMergeCommit } from "../../lib/github.mjs";
+import {
+  ciChecks,
+  currentBranch,
+  ghJson,
+  git,
+  gitAuthed,
+  mergeEligibility,
+  parseMergeCommit,
+} from "../../lib/github.mjs";
 
 function main() {
   const f = gitAuthed(["fetch", "--prune", "origin"], "read");
@@ -29,13 +37,13 @@ function main() {
       "--state",
       "open",
       "--json",
-      "number,title,baseRefName,headRefName,isDraft,mergeable,state,statusCheckRollup,url",
+      "number,title,baseRefName,headRefName,headRefOid,isDraft,mergeable,state,url",
     ],
     "read",
   );
   out.push("", `Open PRs: ${prs.length}`);
   for (const pr of prs) {
-    const e = mergeEligibility(pr);
+    const e = mergeEligibility(pr, ciChecks(pr.headRefOid));
     out.push(
       `  #${pr.number} ${pr.title}  [${pr.headRefName} → ${pr.baseRefName}]${pr.isDraft ? " (draft)" : ""}`,
       `     ${e.ok ? "ready to merge (CI green, mergeable)" : `not ready: ${e.problems.join("; ")}`}`,

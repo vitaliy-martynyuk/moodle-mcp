@@ -7,16 +7,16 @@
 // develop→main). Merge commit, never squash or rebase.
 import { existsSync, rmSync } from "node:fs";
 import path from "node:path";
-import { currentBranch, gh, ghJson, git, gitAuthed, mergeEligibility, repoSlug } from "../../lib/github.mjs";
+import { ciChecks, currentBranch, gh, ghJson, git, gitAuthed, mergeEligibility, repoSlug } from "../../lib/github.mjs";
 
 function main() {
   const n = (process.argv[2] ?? "").replace(/^#/, "");
   if (!/^\d+$/.test(n)) throw new Error("usage: merge.mjs <PR number>");
   const pr = ghJson(
-    ["pr", "view", n, "--json", "number,title,state,isDraft,baseRefName,headRefName,mergeable,statusCheckRollup,url"],
+    ["pr", "view", n, "--json", "number,title,state,isDraft,baseRefName,headRefName,headRefOid,mergeable,url"],
     "read",
   );
-  const e = mergeEligibility(pr);
+  const e = mergeEligibility(pr, ciChecks(pr.headRefOid));
   if (!e.ok) throw new Error(`PR #${n} can't be merged under the project flow:\n  - ${e.problems.join("\n  - ")}`);
 
   const slug = repoSlug();

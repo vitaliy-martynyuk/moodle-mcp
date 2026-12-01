@@ -3,7 +3,8 @@ import { describe, expect, it } from "vitest";
 
 type PR = Record<string, unknown>;
 const lib = (await import(path.resolve(__dirname, "../../plugins/github/lib/github.mjs"))) as {
-  mergeEligibility: (pr: PR) => { ok: boolean; problems: string[] };
+  mergeEligibility: (pr: PR, checks?: { name: string; state: string }[]) => { ok: boolean; problems: string[] };
+  summarizeChecks: (runs: PR[], statuses?: PR[]) => { name: string; state: string }[];
   parseMergeCommit: (s: string, b?: string) => { number: number; branch: string; title: string } | null;
   suggestVersion: (current: string, titles: string[]) => string;
   releaseNotes: (prs: { number: number; title: string }[]) => string;
@@ -11,26 +12,22 @@ const lib = (await import(path.resolve(__dirname, "../../plugins/github/lib/gith
   ATTRIBUTION: string;
 };
 
-const green = [{ name: "verify", conclusion: "SUCCESS", status: "COMPLETED" }];
+const green = [{ name: "verify", state: "SUCCESS" }];
 const base: PR = {
   state: "OPEN",
   isDraft: false,
   baseRefName: "develop",
   headRefName: "feature/x",
   mergeable: "MERGEABLE",
-  statusCheckRollup: green,
 };
 
 describe("mergeEligibility", () => {
   it("accepts a green, mergeable feature → develop PR and the develop → main release", () => {
-    expect(lib.mergeEligibility(base)).toEqual({ ok: true, problems: [] });
-    expect(lib.mergeEligibility({ ...base, baseRefName: "main", headRefName: "develop" }).ok).toBe(true);
+    expect(lib.mergeEligibility(base, green)).toEqual({ ok: true, problems: [] });
+    expect(lib.mergeEligibility({ ...base, baseRefName: "main", headRefName: "develop" }, green).ok).toBe(true);
   });
 
   it.each([
-    [{ statusCheckRollup: [] }, /no CI checks/],
-    [{ statusCheckRollup: [{ name: "verify", conclusion: "FAILURE" }] }, /"verify" is failure/],
-    [{ statusCheckRollup: [{ name: "verify", conclusion: "", status: "IN_PROGRESS" }] }, /in_progress/],
     [{ mergeable: "CONFLICTING" }, /conflicts/],
     [{ mergeable: "UNKNOWN" }, /hasn't confirmed/],
     [{ isDraft: true }, /draft/],
@@ -39,9 +36,34 @@ describe("mergeEligibility", () => {
     [{ headRefName: "main" }, /main is never merged/],
     [{ baseRefName: "release" }, /unexpected base/],
   ])("refuses %j", (patch, re) => {
-    const r = lib.mergeEligibility({ ...base, ...patch });
+    const r = lib.mergeEligibility({ ...base, ...patch }, green);
     expect(r.ok).toBe(false);
     expect(r.problems.join(" ")).toMatch(re);
+  });
+});
+
+describe("CI checks", () => {
+  it("refuses missing, failing or running CI", () => {
+    expect(lib.mergeEligibility(base, []).problems.join(" ")).toMatch(/no CI checks/);
+    expect(lib.mergeEligibility(base, [{ name: "verify", state: "FAILURE" }]).problems.join(" ")).toMatch(
+      /"verify" is failure/,
+    );
+    expect(lib.mergeEligibility(base, [{ name: "verify", state: "IN_PROGRESS" }]).problems.join(" ")).toMatch(
+      /in_progress/,
+    );
+  });
+
+  it("summarizes the latest run per workflow plus commit statuses", () => {
+    const runs = [
+      { name: "verify", status: "completed", conclusion: "success" },
+      { name: "verify", status: "completed", conclusion: "failure" }, // older run: ignored
+      { name: "other", status: "in_progress", conclusion: null },
+    ];
+    expect(lib.summarizeChecks(runs, [{ context: "ext", state: "pending" }])).toEqual([
+      { name: "verify", state: "SUCCESS" },
+      { name: "other", state: "IN_PROGRESS" },
+      { name: "ext", state: "PENDING" },
+    ]);
   });
 });
 

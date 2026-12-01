@@ -122,6 +122,11 @@ describe("guard-git: decide", () => {
       expect(decide(`${script} 13`, "feature/x", ticketFor12)?.decision).toBe("deny");
       expect(decide(`${script} 12 13`, "feature/x", ticketFor12)?.decision).toBe("deny");
     });
+    it("only executing the script counts, not mentioning it", () => {
+      expect(decide("grep -n mergeEligibility plugins/github/skills/merge/merge.mjs plugins/x.mjs")).toBeNull();
+      expect(decide("git add plugins/github/skills/merge/merge.mjs")).toBeNull();
+      expect(decide("node plugins/github/skills/merge/merge.mjs 5")?.decision).toBe("deny");
+    });
     it("denies touching tickets via shell or file tools", () => {
       expect(decide("echo {} > .git/claude-merge-tickets/12")?.decision).toBe("deny");
       expect(decideFile("D:/repo/.git/claude-merge-tickets/12")?.decision).toBe("deny");

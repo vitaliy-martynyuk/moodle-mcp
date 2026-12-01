@@ -136,8 +136,14 @@ export function decide(commandLine, branch = "", hasTicket = () => false) {
     if (gh !== -1 && t[gh + 1] === "api" && t.some((x) => /\/pulls\/\d+\/merge\b/.test(x))) {
       return deny("Merging through the API is not allowed. Only the user merges, or /github:merge on request.");
     }
-    if (t.some((x) => /plugins[\\/]github[\\/]skills[\\/]merge[\\/]merge\.mjs$/.test(x))) {
-      const prs = t.filter((x) => /^#?\d+$/.test(x)).map((x) => Number(x.replace("#", "")));
+    // Executing the merge script (node …/merge.mjs). Merely mentioning the path (grep, cat, git add) is fine.
+    const script = t.findIndex((x) => /plugins[\\/]github[\\/]skills[\\/]merge[\\/]merge\.mjs$/.test(x));
+    const runner = script > 0 ? t[script - 1] : "";
+    if (script !== -1 && (script === 0 || /(^|[\\/])node(\.exe)?$/i.test(runner) || runner === "--")) {
+      const prs = t
+        .slice(script + 1)
+        .filter((x) => /^#?\d+$/.test(x))
+        .map((x) => Number(x.replace("#", "")));
       if (prs.length !== 1) return deny("The merge script takes exactly one PR number.");
       if (!hasTicket(prs[0])) {
         return deny(

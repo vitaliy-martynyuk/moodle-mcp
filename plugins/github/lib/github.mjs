@@ -82,10 +82,36 @@ export function ensureBody(body) {
 // ---------- pure rules (unit-tested) ----------
 
 /**
- * Can this PR be merged under the project's flow? `pr` = gh pr view --json fields.
+ * CI state for a commit, as [{ name, state }] with state SUCCESS / FAILURE / IN_PROGRESS / PENDING / …
+ * Uses the Actions runs API + commit statuses: the Checks API (and gh's statusCheckRollup) isn't available to
+ * fine-grained personal access tokens.
+ */
+export function ciChecks(sha) {
+  const slug = repoSlug();
+  const runs = ghJson(["api", `repos/${slug}/actions/runs?head_sha=${sha}&per_page=50`], "read")?.workflow_runs ?? [];
+  const statuses = ghJson(["api", `repos/${slug}/commits/${sha}/status`], "read")?.statuses ?? [];
+  return summarizeChecks(runs, statuses);
+}
+
+/** Pure: latest run per workflow (API lists newest first) + commit statuses → [{ name, state }]. */
+export function summarizeChecks(runs, statuses = []) {
+  const seen = new Set();
+  const checks = [];
+  for (const r of runs) {
+    if (seen.has(r.name)) continue;
+    seen.add(r.name);
+    const state = r.status === "completed" ? String(r.conclusion ?? "unknown") : String(r.status ?? "unknown");
+    checks.push({ name: r.name, state: state.toUpperCase() });
+  }
+  for (const s of statuses) checks.push({ name: s.context, state: String(s.state).toUpperCase() });
+  return checks;
+}
+
+/**
+ * Can this PR be merged under the project's flow? `pr` = gh pr view --json fields, `checks` = ciChecks(headRefOid).
  * Returns { ok: boolean, problems: string[] }.
  */
-export function mergeEligibility(pr) {
+export function mergeEligibility(pr, checks = []) {
   const problems = [];
   if (pr.state !== "OPEN") problems.push(`PR is ${pr.state.toLowerCase()}`);
   if (pr.isDraft) problems.push("PR is a draft");
@@ -94,13 +120,10 @@ export function mergeEligibility(pr) {
   if (pr.headRefName === "main") problems.push("main is never merged into another branch");
   if (pr.mergeable === "CONFLICTING") problems.push("merge conflicts: rebase or merge the base branch first");
   else if (pr.mergeable !== "MERGEABLE") problems.push(`GitHub hasn't confirmed it's mergeable yet (${pr.mergeable})`);
-  const checks = pr.statusCheckRollup ?? [];
   if (!checks.length) problems.push("no CI checks reported: CI must pass before merging");
   for (const c of checks) {
-    const name = c.name ?? c.context ?? "check";
-    const state = c.conclusion || c.state || c.status;
-    if (["SUCCESS", "NEUTRAL", "SKIPPED"].includes(state)) continue;
-    problems.push(`check "${name}" is ${String(state).toLowerCase()}`);
+    if (["SUCCESS", "NEUTRAL", "SKIPPED"].includes(c.state)) continue;
+    problems.push(`check "${c.name}" is ${c.state.toLowerCase()}`);
   }
   return { ok: problems.length === 0, problems };
 }
