@@ -243,7 +243,9 @@ plugins/
   and loads it from there. Consequences:
   - Scripts a skill runs must be executed **from the repo** (e.g. `node plugins/tooling/skills/sync-secrets/sync.mjs`),
     because the cache has no `node_modules` and may hold an older schema.
-  - After changing plugin files: commit, then `claude plugin marketplace update kntu-moodle-mcp` and `/reload-plugins`.
+  - After changing plugin files: commit, then `claude plugin marketplace update kntu-moodle-mcp`,
+    `claude plugin update <plugin>@kntu-moodle-mcp --scope project` for each plugin, and `/reload-plugins`.
+  - Verified 2026-12-02 from a fresh clone: the relative marketplace path (`./`) resolves, and the plugins install.
 - **Caveat for §8:** plugin subagents ignore `permissionMode`, `mcpServers` and `hooks` in their frontmatter.
   The `tools:` allowlist still applies. If an agent needs a scoped server instance, it can live in `.claude/agents/` instead.
 - **Onboarding:** a new developer trusts the folder once, and Claude Code offers the project's marketplace and plugins.
