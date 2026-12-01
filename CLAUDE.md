@@ -149,7 +149,7 @@ Remote: `origin` = https://github.com/vitaliy-martynyuk/moodle-mcp. Long-lived b
 | 1. Branch | `/github:start <name>` | `feature/`, `fix/`, `chore/`, `docs/`, `refactor/`, `test/`, `ci/` from fresh `origin/develop`. One branch per feature |
 | 2. Check + commit | `/tooling:verify`, then commit | Conventional Commit messages, ending with the `Co-Authored-By` line |
 | 3. PR into develop | `/github:pr` | pushes through the pre-push gate, opens or updates the PR, then **stop** and report the link |
-| 4. Release | `/github:release` | only when the user asks: release PR `develop` → `main`, notes + version suggestion, then **stop** |
+| 4. Release | `/github:release` | only when the user asks. Draft and agree on a version, then a **version bump PR** into `develop` (`--bump X.Y.Z`; the user merges it), then the release PR `develop` → `main` (`--create`, refused until `develop` has the new version). **Stop** after each PR. `package.json` is the only place the version lives |
 | Overview | `/github:status` | open PRs (CI, mergeable), unreleased PRs, cleanup candidates |
 
 Features accumulate on `develop`; they don't go on to `main` one by one.
