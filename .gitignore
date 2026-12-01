@@ -1,12 +1,34 @@
+# Dependencies & build output
 node_modules/
 dist/
-.env
-*.log
-moodle-downloads/
+*.tsbuildinfo
 coverage/
-.claude/settings.local.json
 
-# Local secrets (never commit). Template: secrets.example.yaml
+# Local secrets & config (never commit). Templates: secrets.example.yaml, .env.example
 secrets.yaml
 secrets.*.yaml
 !secrets.example.yaml
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+
+# Runtime data the server may write when pointed inside the repo
+moodle-downloads/
+.kntu-moodle-mcp/
+*.log
+
+# Raw (un-anonymised) Moodle responses: only anonymised fixtures get committed
+test/fixtures/raw/
+
+# Claude Code: personal settings (shared settings.json, skills, agents ARE committed)
+.claude/settings.local.json
+
+# Editors / OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
