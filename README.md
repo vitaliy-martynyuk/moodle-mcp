@@ -10,7 +10,7 @@ signed-in **student**. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 ```bash
 npm install
 npm run build
-cp secrets.example.yaml secrets.yaml   # then fill in moodle.username / moodle.password (quoted)
+node .claude/skills/sync-secrets/sync.mjs   # creates secrets.yaml; fill in the empty values (quoted)
 node dist/index.js login              # optional check: signs in from ./secrets.yaml and stores the token
 node dist/index.js status
 ```
