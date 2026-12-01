@@ -5,3 +5,8 @@ dist/
 moodle-downloads/
 coverage/
 .claude/settings.local.json
+
+# Local secrets (never commit). Template: secrets.example.yaml
+secrets.yaml
+secrets.*.yaml
+!secrets.example.yaml
