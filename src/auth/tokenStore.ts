@@ -5,14 +5,13 @@ export interface StoredToken {
   /** Site root the token belongs to. */
   url: string;
   token: string;
-  privatetoken?: string;
   username: string;
   createdAt: string;
 }
 
 /**
  * Stores tokens per site in `<home>/tokens.json` with 0600 permissions.
- * Passwords are never stored.
+ * Only the mobile-service token is kept: never passwords, never Moodle's `privatetoken`.
  *
  * NOTE: on Windows the file mode is not enforced. The file is protected by the
  * user-profile ACLs only. An OS-keychain backend is planned (ARCHITECTURE.md §11, phase 4).
@@ -52,7 +51,14 @@ export class TokenStore {
     try {
       const raw = await fs.readFile(this.file, "utf8");
       const parsed = JSON.parse(raw) as unknown;
-      return parsed && typeof parsed === "object" ? (parsed as Record<string, StoredToken>) : {};
+      if (!parsed || typeof parsed !== "object") return {};
+      // Keep known fields only, so anything older versions stored (e.g. privatetoken) is dropped on the next write.
+      return Object.fromEntries(
+        Object.entries(parsed as Record<string, StoredToken>).map(([k, v]) => [
+          k,
+          { url: v.url, token: v.token, username: v.username, createdAt: v.createdAt },
+        ]),
+      );
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
       throw err;

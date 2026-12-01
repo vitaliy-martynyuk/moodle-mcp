@@ -1,13 +1,12 @@
 import { z } from "zod";
 import type { Session } from "../auth/session.js";
-import { loginCommand } from "../cli/command.js";
 import { defineTool, type AnyToolDefinition } from "./registry.js";
 
 /** What the model should do to get signed in, given how the server is configured. */
 function signInHint(session: Session): string {
-  return session.canLoginFromSecrets
+  return session.canLogin
     ? "Call the `login` tool: it signs in with the credentials configured in secrets.yaml."
-    : `To sign in, the user runs \`${loginCommand()}\` in a terminal.`;
+    : "No secrets file is configured: the user must set MOODLE_SECRETS_FILE to a secrets.yaml with moodle.username/password.";
 }
 
 export const authStatus = defineTool({
@@ -23,7 +22,6 @@ export const authStatus = defineTool({
   outputSchema: {
     signedIn: z.boolean(),
     url: z.string(),
-    tokenSource: z.enum(["env", "store", "none"]),
     username: z.string().optional(),
     fullname: z.string().optional(),
     userid: z.number().optional(),
@@ -32,7 +30,7 @@ export const authStatus = defineTool({
   async handler(_args, { session }) {
     const s = await session.status();
     const text = s.signedIn
-      ? `Signed in to ${s.url} as **${s.fullname}** (${s.username}, id ${s.userid}). Token source: ${s.tokenSource}.`
+      ? `Signed in to ${s.url} as **${s.fullname}** (${s.username}, id ${s.userid}).`
       : `Not signed in to ${s.url}. ${s.reason ?? ""}\n${signInHint(session)}`;
     return { text, data: s };
   },
@@ -42,17 +40,16 @@ export const login = defineTool({
   name: "login",
   title: "Sign in to Moodle",
   description:
-    "Sign the user in to the KNTU Moodle. If the server is configured with a secrets file, it signs in " +
-    "automatically with the stored credentials, and the password never appears in arguments or output. Otherwise " +
-    "it returns a terminal command for the user to run. Takes no arguments: never pass or ask for a password.",
+    "Sign the user in to the KNTU Moodle with the credentials stored in secrets.yaml (read by the server; " +
+    "the password never appears in arguments or output). Takes no arguments: never pass or ask for a password. " +
+    "Errors: CREDENTIALS_MISSING (secrets.yaml not set up), INVALID_LOGIN (wrong credentials, do not retry).",
   kind: "auth",
   wsFunctions: [],
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   inputSchema: {},
   outputSchema: {
     signedIn: z.boolean(),
-    method: z.enum(["already_signed_in", "secrets", "cli"]),
-    command: z.string().optional(),
+    method: z.enum(["already_signed_in", "secrets"]),
     username: z.string().optional(),
     fullname: z.string().optional(),
   },
@@ -64,20 +61,11 @@ export const login = defineTool({
         data: { signedIn: true, method: "already_signed_in" as const, username: s.username, fullname: s.fullname },
       };
     }
-    if (session.canLoginFromSecrets) {
-      // Errors (CREDENTIALS_MISSING, INVALID_LOGIN, NETWORK_ERROR…) surface as tool errors with their code.
-      const info = await session.loginFromSecrets();
-      return {
-        text: `Signed in as **${info.fullname}** (${info.username}) using the credentials from secrets.yaml.`,
-        data: { signedIn: true, method: "secrets" as const, username: info.username, fullname: info.fullname },
-      };
-    }
+    // Errors (CREDENTIALS_MISSING, INVALID_LOGIN, NETWORK_ERROR…) surface as tool errors with their code.
+    const info = await session.login();
     return {
-      text:
-        `Not signed in, and no secrets file is configured. Ask the user to add moodle.username/password to ` +
-        `secrets.yaml and set MOODLE_SECRETS_FILE, or to run this in a terminal (only the token is stored):\n\n` +
-        `    ${loginCommand()}\n\nThen call auth_status to confirm.`,
-      data: { signedIn: false, method: "cli" as const, command: loginCommand() },
+      text: `Signed in as **${info.fullname}** (${info.username}) using the credentials from secrets.yaml.`,
+      data: { signedIn: true, method: "secrets" as const, username: info.username, fullname: info.fullname },
     };
   },
 });
@@ -85,15 +73,17 @@ export const login = defineTool({
 export const logout = defineTool({
   name: "logout",
   title: "Sign out of Moodle",
-  description: "Forget the stored Moodle token on this computer. Only use when the user asks to sign out.",
+  description:
+    "Forget the stored Moodle token on this computer and stop automatic re-login until `login` is called again. " +
+    "Only use when the user asks to sign out.",
   kind: "auth",
   wsFunctions: [],
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   inputSchema: {},
-  outputSchema: { removed: z.boolean(), note: z.string().optional() },
+  outputSchema: { removed: z.boolean() },
   async handler(_args, { session }) {
     const r = await session.logout();
-    const text = (r.removed ? "Signed out: the stored token was removed." : "No stored token to remove.") + (r.note ? `\n${r.note}` : "");
+    const text = r.removed ? "Signed out: the stored token was removed." : "No stored token to remove.";
     return { text, data: r };
   },
 });

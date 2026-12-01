@@ -9,11 +9,14 @@ import { loadConfig } from "../../src/config.js";
 import { createServer } from "../../src/server.js";
 import { SITE_INFO, fakeFetch, silentLog, tempHome } from "../helpers.js";
 
-async function connect(env: Record<string, string>, routes: Parameters<typeof fakeFetch>[0]) {
+/** `token` pre-seeds the token store (an earlier sign-in). */
+async function connect(env: Record<string, string>, routes: Parameters<typeof fakeFetch>[0], token?: string) {
   const home = await tempHome();
   const config = loadConfig({ MOODLE_URL: "https://mdl.example.test", MOODLE_HOME: home, ...env });
   const { fetch } = fakeFetch(routes);
-  const session = new Session({ url: config.url, envToken: config.envToken, store: new TokenStore(home), log: silentLog, fetch, secretsFile: config.secretsFile });
+  const store = new TokenStore(home);
+  if (token) await store.set({ url: config.url, token, username: "student1", createdAt: "" });
+  const session = new Session({ url: config.url, store, log: silentLog, fetch, secretsFile: config.secretsFile });
   await session.init();
   const server = await createServer({ config, session, log: silentLog });
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -32,8 +35,8 @@ describe("MCP server (in-memory)", () => {
 
     const status = await client.callTool({ name: "auth_status", arguments: {} });
     expect(status.isError).toBeFalsy();
-    expect(status.structuredContent).toMatchObject({ signedIn: false, tokenSource: "none" });
-    expect(text(status)).toContain("kntu-moodle-mcp login");
+    expect(status.structuredContent).toMatchObject({ signedIn: false });
+    expect(text(status)).toContain("MOODLE_SECRETS_FILE");
 
     const who = await client.callTool({ name: "whoami", arguments: {} });
     expect(who.isError).toBe(true);
@@ -42,7 +45,7 @@ describe("MCP server (in-memory)", () => {
   });
 
   it("signed in: whoami returns structured profile, the token never appears in output", async () => {
-    const client = await connect({ MOODLE_TOKEN: "secret-token-xyz" }, { core_webservice_get_site_info: () => SITE_INFO });
+    const client = await connect({}, { core_webservice_get_site_info: () => SITE_INFO }, "secret-token-xyz");
     const who = await client.callTool({ name: "whoami", arguments: {} });
     expect(who.isError).toBeFalsy();
     expect(who.structuredContent).toMatchObject({ userid: 42, username: "student1", functionCount: 2 });
@@ -101,7 +104,7 @@ describe("sign-in from secrets.yaml", () => {
     expect(JSON.stringify(r)).not.toContain(PASSWORD);
 
     const status = await client.callTool({ name: "auth_status", arguments: {} });
-    expect(status.structuredContent).toMatchObject({ signedIn: true, tokenSource: "store" });
+    expect(status.structuredContent).toMatchObject({ signedIn: true });
   });
 
   it("read tools re-sign-in automatically when signed out, then succeed", async () => {

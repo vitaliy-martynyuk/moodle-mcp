@@ -11,14 +11,14 @@ signed-in **student**. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 npm install
 npm run build
 cp secrets.example.yaml secrets.yaml   # then fill in moodle.username / moodle.password (quoted)
-node dist/index.js login --secrets     # optional check: signs in and stores the token
+node dist/index.js login              # optional check: signs in from ./secrets.yaml and stores the token
 node dist/index.js status
 ```
 
 With the project `.mcp.json` (`MOODLE_SECRETS_FILE=secrets.yaml`), the server signs in by itself,
 on the `login` tool or automatically when the token is missing or expired. The token is cached in
 `~/.kntu-moodle-mcp/tokens.json` (override with `MOODLE_HOME`).
-`secrets.yaml` is gitignored. Without `MOODLE_SECRETS_FILE`, use `node dist/index.js login` (interactive prompt).
+`secrets.yaml` is gitignored. Signing in always uses it: there is no password prompt and no token override.
 
 ## Use with Claude Code
 
