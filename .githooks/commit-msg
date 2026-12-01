@@ -1,0 +1,3 @@
+#!/bin/sh
+# Conventional Commits check: see scripts/gate/commit-msg.mjs.
+exec node scripts/gate/commit-msg.mjs "$1"

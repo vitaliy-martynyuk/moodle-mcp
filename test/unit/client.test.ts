@@ -1,13 +1,19 @@
 import { describe, expect, it } from "vitest";
+import { redact, registerSecret } from "../../src/log.js";
 import { MoodleClient } from "../../src/moodle/client.js";
 import { MoodleError, mapMoodleError } from "../../src/moodle/errors.js";
-import { redact, registerSecret } from "../../src/log.js";
 import { fakeFetch } from "../helpers.js";
 
 const noSleep = async () => {};
 
 function client(fetch: typeof globalThis.fetch, token: string | null = "tok123456") {
-  return new MoodleClient({ url: "https://mdl.example.test/", getToken: () => token, fetch, sleep: noSleep, lang: "en" });
+  return new MoodleClient({
+    url: "https://mdl.example.test/",
+    getToken: () => token,
+    fetch,
+    sleep: noSleep,
+    lang: "en",
+  });
 }
 
 describe("MoodleClient.call", () => {
@@ -33,8 +39,16 @@ describe("MoodleClient.call", () => {
   it("maps Moodle exception payloads (HTTP 200) to typed errors", async () => {
     const { fetch } = fakeFetch({
       a: () => ({ exception: "moodle_exception", errorcode: "invalidtoken", message: "Invalid token" }),
-      b: () => ({ exception: "webservice_access_exception", errorcode: "accessexception", message: "Access control exception" }),
-      c: () => ({ exception: "invalid_parameter_exception", errorcode: "invalidparameter", message: "Invalid parameter value detected" }),
+      b: () => ({
+        exception: "webservice_access_exception",
+        errorcode: "accessexception",
+        message: "Access control exception",
+      }),
+      c: () => ({
+        exception: "invalid_parameter_exception",
+        errorcode: "invalidparameter",
+        message: "Invalid parameter value detected",
+      }),
     });
     const c = client(fetch);
     await expect(c.call("a")).rejects.toMatchObject({ code: "AUTH_REQUIRED", moodleCode: "invalidtoken" });

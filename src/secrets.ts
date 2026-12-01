@@ -28,7 +28,7 @@ export async function readMoodleCredentials(file: string): Promise<MoodleCredent
   let doc: unknown;
   try {
     doc = parse(raw);
-  } catch (err) {
+  } catch {
     // Don't echo the YAML error: it can quote the offending line, which may contain a secret.
     throw new MoodleError("CREDENTIALS_MISSING", `Secrets file ${file} is not valid YAML.`);
   }

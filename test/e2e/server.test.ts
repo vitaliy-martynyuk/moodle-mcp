@@ -3,11 +3,12 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
+import pkg from "../../package.json" with { type: "json" };
 import { Session } from "../../src/auth/session.js";
 import { TokenStore } from "../../src/auth/tokenStore.js";
 import { loadConfig } from "../../src/config.js";
 import { createServer } from "../../src/server.js";
-import { SITE_INFO, fakeFetch, silentLog, tempHome } from "../helpers.js";
+import { fakeFetch, SITE_INFO, silentLog, tempHome } from "../helpers.js";
 
 /** `token` pre-seeds the token store (an earlier sign-in). */
 async function connect(env: Record<string, string>, routes: Parameters<typeof fakeFetch>[0], token?: string) {
@@ -25,7 +26,7 @@ async function connect(env: Record<string, string>, routes: Parameters<typeof fa
   return client;
 }
 
-const text = (r: unknown) => ((r as { content: { text: string }[] }).content)[0]!.text;
+const text = (r: unknown) => (r as { content: { text: string }[] }).content[0]!.text;
 
 describe("MCP server (in-memory)", () => {
   it("signed out: lists auth tools, auth_status explains how to sign in, whoami says AUTH_REQUIRED", async () => {
@@ -61,6 +62,11 @@ describe("MCP server (in-memory)", () => {
     expect(byName.whoami!._meta?.["kntu-moodle/kind"]).toBe("read");
   });
 
+  it("reports the package.json version", async () => {
+    const client = await connect({}, {});
+    expect(client.getServerVersion()).toMatchObject({ name: "kntu-moodle", version: pkg.version });
+  });
+
   it("MOODLE_TOOLS restricts what exists", async () => {
     const client = await connect({ MOODLE_TOOLS: "auth_status" }, {});
     const { tools } = await client.listTools();
@@ -71,13 +77,22 @@ describe("MCP server (in-memory)", () => {
 describe("sign-in from secrets.yaml", () => {
   const PASSWORD = "Pa55-word#from-yaml";
 
-  async function withSecrets(routes: Parameters<typeof fakeFetch>[0], creds = `username: "student1"\n  password: "${PASSWORD}"`) {
+  async function withSecrets(
+    routes: Parameters<typeof fakeFetch>[0],
+    creds = `username: "student1"\n  password: "${PASSWORD}"`,
+  ) {
     const dir = await tempHome();
     const file = path.join(dir, "secrets.yaml");
     await writeFile(file, `moodle:\n  ${creds}\n`);
     const tokenCalls: URLSearchParams[] = [];
     const wrapped = Object.fromEntries(
-      Object.entries(routes).map(([k, fn]) => [k, (b: URLSearchParams) => (k === "/login/token.php" && tokenCalls.push(b), fn(b))]),
+      Object.entries(routes).map(([k, fn]) => [
+        k,
+        (b: URLSearchParams) => {
+          if (k === "/login/token.php") tokenCalls.push(b);
+          return fn(b);
+        },
+      ]),
     );
     const client = await connect({ MOODLE_SECRETS_FILE: file }, wrapped);
     return { client, tokenCalls };
@@ -147,7 +162,10 @@ describe("sign-in from secrets.yaml", () => {
   });
 
   it("empty credentials → CREDENTIALS_MISSING without calling Moodle", async () => {
-    const { client, tokenCalls } = await withSecrets({ "/login/token.php": () => ({ token: "x" }) }, `username: ""\n  password: ""`);
+    const { client, tokenCalls } = await withSecrets(
+      { "/login/token.php": () => ({ token: "x" }) },
+      `username: ""\n  password: ""`,
+    );
     const r = await client.callTool({ name: "login", arguments: {} });
     expect(text(r)).toMatch(/^CREDENTIALS_MISSING/);
     expect(tokenCalls).toHaveLength(0);

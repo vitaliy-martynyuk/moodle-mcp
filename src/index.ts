@@ -7,7 +7,7 @@ import { TokenStore } from "./auth/tokenStore.js";
 import { loadConfig } from "./config.js";
 import { createLogger } from "./log.js";
 import { MoodleError } from "./moodle/errors.js";
-import { SERVER_NAME, createServer } from "./server.js";
+import { createServer, SERVER_NAME } from "./server.js";
 import { ALL_TOOLS } from "./tools/index.js";
 import { buildManifest } from "./tools/registry.js";
 
@@ -35,12 +35,12 @@ async function main(): Promise<void> {
   });
   const command = positionals[0] ?? "serve";
   if (values.help || command === "help") {
-    process.stderr.write(HELP + "\n");
+    process.stderr.write(`${HELP}\n`);
     return;
   }
 
   if (command === "manifest") {
-    const json = JSON.stringify(buildManifest(ALL_TOOLS, SERVER_NAME), null, 2) + "\n";
+    const json = `${JSON.stringify(buildManifest(ALL_TOOLS, SERVER_NAME), null, 2)}\n`;
     if (values.out) {
       await writeFile(values.out, json);
       process.stderr.write(`Wrote ${values.out}\n`);
@@ -82,13 +82,15 @@ async function main(): Promise<void> {
     }
     case "logout": {
       const r = await session.logout();
-      process.stderr.write((r.removed ? "Stored token removed." : "No stored token.") + "\n");
+      process.stderr.write(`${r.removed ? "Stored token removed." : "No stored token."}\n`);
       return;
     }
     case "status": {
       const s = await session.status();
       process.stderr.write(
-        s.signedIn ? `Signed in to ${s.url} as ${s.fullname} (${s.username})\n` : `Not signed in to ${s.url}: ${s.reason}\n`,
+        s.signedIn
+          ? `Signed in to ${s.url} as ${s.fullname} (${s.username})\n`
+          : `Not signed in to ${s.url}: ${s.reason}\n`,
       );
       if (!s.signedIn) process.exitCode = 1;
       return;
@@ -100,7 +102,8 @@ async function main(): Promise<void> {
 }
 
 main().catch((err: unknown) => {
-  const msg = err instanceof MoodleError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : String(err);
+  const msg =
+    err instanceof MoodleError ? `${err.code}: ${err.message}` : err instanceof Error ? err.message : String(err);
   process.stderr.write(`Error: ${msg}\n`);
   process.exitCode = 1;
 });

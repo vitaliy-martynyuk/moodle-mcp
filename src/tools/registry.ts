@@ -1,9 +1,9 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult, ToolAnnotations } from "@modelcontextprotocol/sdk/types.js";
-import { z } from "zod";
+import type { z } from "zod";
 import type { Session } from "../auth/session.js";
 import type { Config } from "../config.js";
-import { redact, type Logger } from "../log.js";
+import { type Logger, redact } from "../log.js";
 import { MoodleError } from "../moodle/errors.js";
 
 /**
@@ -43,12 +43,14 @@ export interface ToolDefinition<I extends z.ZodRawShape = z.ZodRawShape, O exten
 }
 
 /** Identity helper that keeps input/output types tied to the schemas. */
-export function defineTool<I extends z.ZodRawShape, O extends z.ZodRawShape>(def: ToolDefinition<I, O>): ToolDefinition<I, O> {
+export function defineTool<I extends z.ZodRawShape, O extends z.ZodRawShape>(
+  def: ToolDefinition<I, O>,
+): ToolDefinition<I, O> {
   return def;
 }
 
 // Tool definitions are stored heterogeneously; the precise types are enforced at definition time.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
+// biome-ignore lint/suspicious/noExplicitAny: heterogeneous registry; types are checked in defineTool()
 export type AnyToolDefinition = ToolDefinition<any, any>;
 
 export function defaultAnnotations(def: AnyToolDefinition): ToolAnnotations {
@@ -82,8 +84,8 @@ export function filterTools(tools: readonly AnyToolDefinition[], f: FilterInput)
       skipped.push({ name: t.name, reason: "not in MOODLE_TOOLS" });
     } else if (f.readOnly && t.kind === "write") {
       skipped.push({ name: t.name, reason: "MOODLE_READ_ONLY" });
-    } else if (f.availableFunctions && t.wsFunctions.some((fn) => !f.availableFunctions!.has(fn))) {
-      const missing = t.wsFunctions.filter((fn) => !f.availableFunctions!.has(fn));
+    } else if (f.availableFunctions && t.wsFunctions.some((fn) => !f.availableFunctions?.has(fn))) {
+      const missing = t.wsFunctions.filter((fn) => !f.availableFunctions?.has(fn));
       skipped.push({ name: t.name, reason: `token lacks ${missing.join(", ")}` });
     } else {
       enabled.push(t);
@@ -92,7 +94,11 @@ export function filterTools(tools: readonly AnyToolDefinition[], f: FilterInput)
   return { enabled, skipped };
 }
 
-export function registerTools(server: McpServer, tools: readonly AnyToolDefinition[], ctx: Omit<ToolContext, "server">): void {
+export function registerTools(
+  server: McpServer,
+  tools: readonly AnyToolDefinition[],
+  ctx: Omit<ToolContext, "server">,
+): void {
   const full: ToolContext = { ...ctx, server };
   for (const def of tools) {
     server.registerTool(
@@ -115,13 +121,18 @@ export async function runTool(def: AnyToolDefinition, args: unknown, ctx: ToolCo
   const call = () => def.handler((args ?? {}) as Record<string, unknown>, ctx);
   try {
     await ctx.session.refresh();
-    let out;
+    let out: ToolOutput<unknown>;
     try {
       out = await call();
     } catch (err) {
       // Token missing/expired and credentials are configured: sign in once, transparently, then retry.
       // Auth tools handle sign-in themselves, and an explicit logout disables this.
-      if (!(err instanceof MoodleError) || err.code !== "AUTH_REQUIRED" || def.kind === "auth" || !ctx.session.canAutoLogin) {
+      if (
+        !(err instanceof MoodleError) ||
+        err.code !== "AUTH_REQUIRED" ||
+        def.kind === "auth" ||
+        !ctx.session.canAutoLogin
+      ) {
         throw err;
       }
       ctx.log.info(`${def.name}: session not valid, re-signing in from the secrets file`);
@@ -147,7 +158,9 @@ const NEXT_STEP: Partial<Record<string, string>> = {
 /** Errors are returned to the model (isError) with a stable code it can act on, never thrown. */
 export function toolError(err: unknown, tool: string, log: Logger): CallToolResult {
   const e =
-    err instanceof MoodleError ? err : new MoodleError("MOODLE_ERROR", err instanceof Error ? err.message : String(err));
+    err instanceof MoodleError
+      ? err
+      : new MoodleError("MOODLE_ERROR", err instanceof Error ? err.message : String(err));
   if (!(err instanceof MoodleError)) log.error(`tool ${tool} failed unexpectedly`, err);
   const step = NEXT_STEP[e.code];
   const hint = step ? `\nNext step: ${step}.` : "";

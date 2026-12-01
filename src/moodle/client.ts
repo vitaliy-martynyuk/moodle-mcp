@@ -1,6 +1,6 @@
 import type { Logger } from "../log.js";
-import { MoodleError, isMoodleErrorPayload, mapMoodleError } from "./errors.js";
-import { toFormBody, type ParamValue } from "./params.js";
+import { isMoodleErrorPayload, MoodleError, mapMoodleError } from "./errors.js";
+import { type ParamValue, toFormBody } from "./params.js";
 
 export type FetchLike = typeof fetch;
 
@@ -31,7 +31,8 @@ const defaultSleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
  */
 export class MoodleClient {
   readonly url: string;
-  private readonly opts: Required<Omit<MoodleClientOptions, "lang" | "log">> & Pick<MoodleClientOptions, "lang" | "log">;
+  private readonly opts: Required<Omit<MoodleClientOptions, "lang" | "log">> &
+    Pick<MoodleClientOptions, "lang" | "log">;
   private active = 0;
   private readonly queue: (() => void)[] = [];
   private lastStart = 0;

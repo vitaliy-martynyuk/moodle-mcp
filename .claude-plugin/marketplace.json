@@ -11,7 +11,7 @@
     {
       "name": "github",
       "source": "./plugins/github",
-      "description": "GitHub development-flow skills (feature → develop → main)."
+      "description": "GitHub development flow: start, pr, release, status, merge (user-invoked only)."
     },
     {
       "name": "tooling",

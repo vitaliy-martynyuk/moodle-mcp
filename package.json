@@ -1,12 +1,16 @@
 {
   "name": "kntu-moodle-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server + Claude Code skills for the KNTU Moodle (mdl.kntu.net.ua), student scope",
   "main": "dist/index.js",
   "scripts": {
+    "prepare": "node scripts/gate/install-hooks.mjs",
     "build": "tsup",
     "dev": "tsx src/index.ts",
+    "verify": "node plugins/tooling/skills/verify/verify.mjs",
     "typecheck": "tsc --noEmit",
+    "lint": "biome lint .",
+    "format": "biome check --write .",
     "test": "vitest run",
     "test:watch": "vitest",
     "login": "tsx src/index.ts login",
@@ -21,6 +25,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.6.9",
     "@types/node": "^26.6.11",
     "tsup": "^9.0.0",
     "tsx": "^4.23.15",
@@ -35,5 +40,10 @@
   ],
   "engines": {
     "node": ">=20"
+  },
+  "author": "Vitaliy Martiniuk",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vitaliy-martynyuk/moodle-mcp.git"
   }
 }

@@ -2,8 +2,8 @@
 // Prints one value from secrets.yaml to stdout (no trailing newline), for use in a single command:
 //   GH_TOKEN="$(node scripts/read-secret.cjs github.readToken)" gh api user
 // Never echo the result. Exit code 1 = key missing or empty, 2 = usage error.
-const fs = require("fs");
-const path = require("path");
+const fs = require("node:fs");
+const path = require("node:path");
 const { parse } = require("yaml");
 
 const [keyPath, file = path.join(__dirname, "..", "secrets.yaml")] = process.argv.slice(2);

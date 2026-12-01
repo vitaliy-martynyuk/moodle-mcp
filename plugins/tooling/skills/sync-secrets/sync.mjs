@@ -25,15 +25,18 @@ const HEADER = [
 function commentLines(text, indent, eol) {
   const t = String(text ?? "").trim();
   if (!t) return "";
-  return t.split(/\r?\n/).map((l) => `${indent}# ${l.trim()}${eol}`).join("");
+  return t
+    .split(/\r?\n/)
+    .map((l) => `${indent}# ${l.trim()}${eol}`)
+    .join("");
 }
 
 function fieldLines(def, keys, indent, eol) {
-  return keys.map((k) => commentLines(def.fields[k]?.description, indent, eol) + `${indent}${k}: ""${eol}`).join("");
+  return keys.map((k) => `${commentLines(def.fields[k]?.description, indent, eol)}${indent}${k}: ""${eol}`).join("");
 }
 
 function sectionBlock(name, def, eol) {
-  return commentLines(def.description, "", eol) + `${name}:${eol}` + fieldLines(def, Object.keys(def.fields), "  ", eol);
+  return `${commentLines(def.description, "", eol)}${name}:${eol}${fieldLines(def, Object.keys(def.fields), "  ", eol)}`;
 }
 
 function loadSchema(schemaText) {
@@ -65,10 +68,19 @@ export function syncSecrets(schemaText, existingText) {
 
   if (created) {
     const blocks = Object.entries(schema).map(([name, def]) => {
-      for (const k of Object.keys(def.fields)) added.push(`${name}.${k}`), toFill.push(`${name}.${k}`);
+      for (const k of Object.keys(def.fields)) {
+        added.push(`${name}.${k}`);
+        toFill.push(`${name}.${k}`);
+      }
       return sectionBlock(name, def, eol);
     });
-    const text = HEADER.split("\n").map((l) => `#${l}`).join(eol) + eol + eol + blocks.join(eol);
+    const text =
+      HEADER.split("\n")
+        .map((l) => `#${l}`)
+        .join(eol) +
+      eol +
+      eol +
+      blocks.join(eol);
     return { text, created: true, changed: true, added, toFill, unknown };
   }
 
@@ -98,7 +110,10 @@ export function syncSecrets(schemaText, existingText) {
     const pair = rootItems.find((p) => keyName(p) === section);
     if (!pair) {
       newSections.push(sectionBlock(section, def, eol));
-      for (const k of Object.keys(def.fields)) added.push(`${section}.${k}`), toFill.push(`${section}.${k}`);
+      for (const k of Object.keys(def.fields)) {
+        added.push(`${section}.${k}`);
+        toFill.push(`${section}.${k}`);
+      }
       continue;
     }
     const value = pair.value;
@@ -124,7 +139,10 @@ export function syncSecrets(schemaText, existingText) {
     const at = last ? endOfLine((last.value ?? last.key).range[1]) : endOfLine(pair.key.range[1]);
     const indent = items[0] ? indentAt(items[0].key.range[0]) : "  ";
     inserts.push({ at, text: fieldLines(def, missing, indent, eol) });
-    for (const k of missing) added.push(`${section}.${k}`), toFill.push(`${section}.${k}`);
+    for (const k of missing) {
+      added.push(`${section}.${k}`);
+      toFill.push(`${section}.${k}`);
+    }
   }
   for (const p of rootItems) if (!(keyName(p) in schema)) unknown.push(keyName(p));
 
@@ -184,11 +202,13 @@ async function main() {
 
   const r = syncSecrets(schemaText, existing);
   const out = [];
-  out.push(`${check ? "[check] " : ""}${target}: ${r.created ? "created" : r.changed ? "updated" : "already up to date"}`);
+  out.push(
+    `${check ? "[check] " : ""}${target}: ${r.created ? "created" : r.changed ? "updated" : "already up to date"}`,
+  );
   if (r.added.length) out.push(`  added placeholders: ${r.added.join(", ")}`);
   if (r.toFill.length) out.push(`  still empty (fill in): ${r.toFill.join(", ")}`);
   if (r.unknown.length) out.push(`  not in schema (kept as-is): ${r.unknown.join(", ")}`);
-  process.stdout.write(out.join("\n") + "\n");
+  process.stdout.write(`${out.join("\n")}\n`);
 
   if (check) {
     if (r.changed) process.exitCode = 1;
