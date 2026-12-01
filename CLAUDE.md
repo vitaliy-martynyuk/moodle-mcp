@@ -52,8 +52,12 @@ Claude Code doesn't load skills from nested folders, so skill groups are **plugi
 - **New skill:** `plugins/<group>/skills/<name>/SKILL.md` with frontmatter `name: <name>` (no group prefix).
 - **Wiring:** `.claude-plugin/marketplace.json` lists the plugins. `.claude/settings.json` registers the marketplace
   (`directory`, `./`) and enables them. Validate with `claude plugin validate ./`.
-- **Plugins load from a cache** (`~/.claude/plugins/cache/…`, keyed by git commit). After editing plugin files:
-  commit, run `claude plugin marketplace update kntu-moodle-mcp`, then `/reload-plugins`.
+- **Plugins load from a cache** (`~/.claude/plugins/cache/…`, keyed by git commit). After editing plugin files, commit, then:
+  ```bash
+  claude plugin marketplace update kntu-moodle-mcp
+  for p in moodle github tooling; do claude plugin update "$p@kntu-moodle-mcp" --scope project; done
+  ```
+  then `/reload-plugins` (or restart the session).
 - **Scripts:** a skill's scripts must be run from the **repo** path (`node plugins/<group>/skills/<name>/x.mjs`),
   never from `${CLAUDE_SKILL_DIR}`, because the cache has no `node_modules`.
 
