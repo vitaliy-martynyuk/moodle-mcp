@@ -163,11 +163,42 @@ export function releaseNotes(prs) {
   ];
   const used = new Set();
   const out = [];
+  const listed = prs.filter((p) => !isReleaseBump(p.title)); // the version bump itself isn't a change worth listing
   for (const [heading, re] of sections) {
-    const items = prs.filter((p) => !used.has(p.number) && re.test(p.title));
+    const items = listed.filter((p) => !used.has(p.number) && re.test(p.title));
     if (!items.length) continue;
     for (const p of items) used.add(p.number);
     out.push(`### ${heading}`, ...items.map((p) => `- ${p.title} (#${p.number})`), "");
   }
   return out.join("\n").trim();
+}
+
+// ---------- versioning (unit-tested) ----------
+
+export const isReleaseBump = (title) => /^chore\(release\): v\d+\.\d+\.\d+$/.test(title);
+export const bumpBranch = (version) => `chore/release-v${version}`;
+export const bumpTitle = (version) => `chore(release): v${version}`;
+
+/** True if `next` is a valid X.Y.Z strictly greater than `current`. */
+export function isNewerVersion(current, next) {
+  if (!/^\d+\.\d+\.\d+$/.test(next)) return false;
+  const a = current.split(".").map(Number);
+  const b = next.split(".").map(Number);
+  for (let i = 0; i < 3; i++) if (b[i] !== a[i]) return b[i] > a[i];
+  return false;
+}
+
+/** Sets the version in package.json text, keeping its 2-space formatting. */
+export function setPackageVersion(text, version) {
+  const json = JSON.parse(text);
+  json.version = version;
+  return `${JSON.stringify(json, null, 2)}\n`;
+}
+
+/** Sets the root project's version in package-lock.json text (top level and packages[""]). */
+export function setLockVersion(text, version) {
+  const json = JSON.parse(text);
+  json.version = version;
+  if (json.packages?.[""]) json.packages[""].version = version;
+  return `${JSON.stringify(json, null, 2)}\n`;
 }

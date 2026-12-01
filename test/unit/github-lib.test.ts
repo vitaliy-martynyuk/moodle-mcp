@@ -9,6 +9,10 @@ const lib = (await import(path.resolve(__dirname, "../../plugins/github/lib/gith
   suggestVersion: (current: string, titles: string[]) => string;
   releaseNotes: (prs: { number: number; title: string }[]) => string;
   ensureBody: (b: string) => string;
+  isNewerVersion: (a: string, b: string) => boolean;
+  setPackageVersion: (text: string, v: string) => string;
+  setLockVersion: (text: string, v: string) => string;
+  isReleaseBump: (title: string) => boolean;
   ATTRIBUTION: string;
 };
 
@@ -101,5 +105,44 @@ describe("release helpers", () => {
     const once = lib.ensureBody("## Summary\n- x\n");
     expect(once.endsWith(`${lib.ATTRIBUTION}\n`)).toBe(true);
     expect(lib.ensureBody(once)).toBe(once);
+  });
+});
+
+describe("versioning", () => {
+  it("accepts only strictly newer X.Y.Z versions", () => {
+    expect(lib.isNewerVersion("0.1.0", "0.2.0")).toBe(true);
+    expect(lib.isNewerVersion("0.1.9", "0.1.10")).toBe(true);
+    expect(lib.isNewerVersion("0.2.0", "0.2.0")).toBe(false);
+    expect(lib.isNewerVersion("0.2.0", "0.1.9")).toBe(false);
+    expect(lib.isNewerVersion("0.1.0", "v0.2.0")).toBe(false);
+    expect(lib.isNewerVersion("0.1.0", "0.2")).toBe(false);
+  });
+
+  it("sets the version in package.json and package-lock.json only", () => {
+    const pkg = JSON.stringify({ name: "x", version: "0.1.0", dependencies: { a: "1" } }, null, 2);
+    expect(JSON.parse(lib.setPackageVersion(pkg, "0.2.0"))).toEqual({
+      name: "x",
+      version: "0.2.0",
+      dependencies: { a: "1" },
+    });
+    const lock = JSON.stringify({
+      version: "0.1.0",
+      packages: { "": { version: "0.1.0" }, "node_modules/a": { version: "1.0.0" } },
+    });
+    const out = JSON.parse(lib.setLockVersion(lock, "0.2.0"));
+    expect(out.version).toBe("0.2.0");
+    expect(out.packages[""].version).toBe("0.2.0");
+    expect(out.packages["node_modules/a"].version).toBe("1.0.0");
+  });
+
+  it("keeps version-bump PRs out of the release notes", () => {
+    expect(lib.isReleaseBump("chore(release): v0.2.0")).toBe(true);
+    expect(lib.isReleaseBump("chore: deps")).toBe(false);
+    expect(
+      lib.releaseNotes([
+        { number: 2, title: "chore(release): v0.2.0" },
+        { number: 1, title: "feat: x" },
+      ]),
+    ).toBe("### Features\n- feat: x (#1)");
   });
 });

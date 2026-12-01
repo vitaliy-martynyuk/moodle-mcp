@@ -3,6 +3,7 @@ import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
+import pkg from "../../package.json" with { type: "json" };
 import { Session } from "../../src/auth/session.js";
 import { TokenStore } from "../../src/auth/tokenStore.js";
 import { loadConfig } from "../../src/config.js";
@@ -59,6 +60,11 @@ describe("MCP server (in-memory)", () => {
     expect(byName.whoami!.annotations?.readOnlyHint).toBe(true);
     expect(byName.logout!.annotations?.readOnlyHint).toBe(false);
     expect(byName.whoami!._meta?.["kntu-moodle/kind"]).toBe("read");
+  });
+
+  it("reports the package.json version", async () => {
+    const client = await connect({}, {});
+    expect(client.getServerVersion()).toMatchObject({ name: "kntu-moodle", version: pkg.version });
   });
 
   it("MOODLE_TOOLS restricts what exists", async () => {
