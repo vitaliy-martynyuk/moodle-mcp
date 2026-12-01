@@ -34,7 +34,7 @@ export function createLogger(level: LogLevel): Logger {
       const detail = extra instanceof Error ? extra.message : safeJson(extra);
       line += ` ${detail}`;
     }
-    process.stderr.write(redact(line) + "\n");
+    process.stderr.write(`${redact(line)}\n`);
   };
   return {
     error: (m, x) => write("error", m, x),

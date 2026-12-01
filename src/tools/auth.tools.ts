@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { Session } from "../auth/session.js";
-import { defineTool, type AnyToolDefinition } from "./registry.js";
+import { type AnyToolDefinition, defineTool } from "./registry.js";
 
 /** What the model should do to get signed in, given how the server is configured. */
 function signInHint(session: Session): string {

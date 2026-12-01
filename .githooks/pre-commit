@@ -1,0 +1,3 @@
+#!/bin/sh
+# Push gate: see scripts/gate/pre-commit.mjs. Installed by `npm install` (core.hooksPath=.githooks).
+exec node scripts/gate/pre-commit.mjs "$@"

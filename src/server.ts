@@ -3,7 +3,7 @@ import type { Session } from "./auth/session.js";
 import type { Config } from "./config.js";
 import type { Logger } from "./log.js";
 import { ALL_TOOLS } from "./tools/index.js";
-import { filterTools, registerTools, type AnyToolDefinition } from "./tools/registry.js";
+import { type AnyToolDefinition, filterTools, registerTools } from "./tools/registry.js";
 
 export const SERVER_NAME = "kntu-moodle";
 export const SERVER_VERSION = "0.1.0";
@@ -20,7 +20,12 @@ export interface CreateServerOptions {
  * Builds the MCP server with the tools allowed by config and the token's capabilities.
  * The session must already be initialised.
  */
-export async function createServer({ config, session, log, tools = ALL_TOOLS }: CreateServerOptions): Promise<McpServer> {
+export async function createServer({
+  config,
+  session,
+  log,
+  tools = ALL_TOOLS,
+}: CreateServerOptions): Promise<McpServer> {
   let availableFunctions: Set<string> | null = null;
   if (session.hasToken()) {
     try {

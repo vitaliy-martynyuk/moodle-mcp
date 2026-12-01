@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { Session } from "../../src/auth/session.js";
 import { TokenStore } from "../../src/auth/tokenStore.js";
-import { SITE_INFO, fakeFetch, silentLog, tempHome } from "../helpers.js";
+import { fakeFetch, SITE_INFO, silentLog, tempHome } from "../helpers.js";
 
 const URL_ = "https://mdl.example.test";
 
@@ -44,7 +44,9 @@ describe("Session", () => {
     const { store } = await setup({});
     await writeFile(
       store.location,
-      JSON.stringify({ [URL_]: { url: URL_, token: "t1", privatetoken: "legacy-private", username: "u", createdAt: "" } }),
+      JSON.stringify({
+        [URL_]: { url: URL_, token: "t1", privatetoken: "legacy-private", username: "u", createdAt: "" },
+      }),
     );
     expect(await store.get(URL_)).not.toHaveProperty("privatetoken");
     await store.set({ url: "https://other.test", token: "t2", username: "v", createdAt: "" });

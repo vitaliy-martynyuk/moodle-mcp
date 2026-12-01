@@ -45,6 +45,8 @@ claude mcp add kntu-moodle -s user -- node "<absolute path>/dist/index.js"
 
 | | |
 |---|---|
+| `/tooling:verify` | all pre-commit checks (or `node plugins/tooling/skills/verify/verify.mjs`) |
+| `/tooling:refresh-plugins` | reload edited plugins into Claude Code's cache, then `/reload-plugins` |
 | `npm run build` | bundle to `dist/` |
 | `npm test` | unit + in-memory MCP e2e tests |
 | `npm run typecheck` | `tsc --noEmit` |
@@ -55,3 +57,15 @@ claude mcp add kntu-moodle -s user -- node "<absolute path>/dist/index.js"
 
 See [.env.example](.env.example). The most relevant settings are `MOODLE_TOOLS` (tool allowlist),
 `MOODLE_READ_ONLY`, and `MOODLE_LANG`.
+
+## Contributing
+
+- `npm install` also installs the git hooks (`core.hooksPath` → `.githooks`). Nothing can be committed on or pushed to
+  `main`/`develop`, and a push only goes through when every check in `npm run verify` passes.
+- Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/): `feat(scope): subject`.
+- Flow: branch from `develop` → PR into `develop` → releases are PRs `develop` → `main`. Maintainers merge.
+- Style: Biome (`npm run format`, `npm run lint`).
+
+## License
+
+[MIT](LICENSE)

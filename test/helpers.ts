@@ -25,7 +25,8 @@ export function fakeFetch(routes: Record<string, (body: URLSearchParams) => unkn
     calls.push({ url: url.toString(), body });
     const key = url.searchParams.get("wsfunction") ?? url.pathname;
     const handler = routes[key];
-    if (!handler) return new Response(JSON.stringify({ exception: "x", errorcode: "invalidrecord", message: `no route ${key}` }));
+    if (!handler)
+      return new Response(JSON.stringify({ exception: "x", errorcode: "invalidrecord", message: `no route ${key}` }));
     const result = handler(body);
     return result instanceof Response ? result : new Response(JSON.stringify(result));
   }) as typeof fetch;

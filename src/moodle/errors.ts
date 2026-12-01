@@ -23,7 +23,13 @@ export class MoodleError extends Error {
   }
 }
 
-const AUTH_CODES = new Set(["invalidtoken", "requireloginerror", "usernotfullysetup", "invalidsesskey", "forcepasswordchangenotice"]);
+const AUTH_CODES = new Set([
+  "invalidtoken",
+  "requireloginerror",
+  "usernotfullysetup",
+  "invalidsesskey",
+  "forcepasswordchangenotice",
+]);
 const PERMISSION_CODES = new Set([
   "accessexception",
   "nopermissions",

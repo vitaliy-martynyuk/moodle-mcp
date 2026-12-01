@@ -18,7 +18,7 @@ export function flattenParams(params: Record<string, ParamValue>, prefix = ""): 
 function appendValue(out: [string, string][], name: string, value: ParamValue): void {
   if (value === null || value === undefined) return;
   if (Array.isArray(value)) {
-    value.forEach((v, i) => appendValue(out, `${name}[${i}]`, v));
+    for (const [i, v] of value.entries()) appendValue(out, `${name}[${i}]`, v);
   } else if (typeof value === "object") {
     out.push(...flattenParams(value, name));
   } else if (typeof value === "boolean") {
