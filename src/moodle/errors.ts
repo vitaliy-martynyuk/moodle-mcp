@@ -1,6 +1,6 @@
 /** Stable error codes surfaced to tools, skills and agents. */
 export type ErrorCode =
-  | "AUTH_REQUIRED" // no token, or token invalid/expired → run the moodle-login skill
+  | "AUTH_REQUIRED" // no token, or token invalid/expired → run the moodle:login skill
   | "INVALID_LOGIN" // wrong username/password at /login/token.php
   | "CREDENTIALS_MISSING" // no usable moodle.username/password in the secrets file
   | "NOT_ALLOWED" // the student's role/token can't do this
@@ -49,7 +49,7 @@ export function mapMoodleError(payload: {
   if (AUTH_CODES.has(code))
     return new MoodleError(
       "AUTH_REQUIRED",
-      `Moodle session is not valid (${code}). Sign in again with the moodle-login skill.`,
+      `Moodle session is not valid (${code}). Sign in again with the moodle:login skill.`,
       code,
     );
   if (PERMISSION_CODES.has(code))

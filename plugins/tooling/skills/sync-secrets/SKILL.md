@@ -1,19 +1,23 @@
 ---
 name: sync-secrets
 description: Create or update the gitignored secrets.yaml at the repo root from the committed secrets schema. It adds empty placeholders for new fields and never changes values already filled in. Use when secrets.yaml is missing (fresh clone), after a secret was added to the schema, when a tool reports CREDENTIALS_MISSING or a missing key in secrets.yaml, or when the user asks to sync/refresh/generate secrets.
-allowed-tools: Bash(node .claude/skills/sync-secrets/sync.mjs:*)
+allowed-tools: Bash(node plugins/tooling/skills/sync-secrets/sync.mjs:*)
 ---
 
-# sync-secrets
+# /tooling:sync-secrets
 
 Brings `secrets.yaml` (repo root, gitignored) up to date with
 [`secrets.schema.yaml`](secrets.schema.yaml), the committed list of every secret the project uses.
 
 ## Run it
+Run from the repo root (the default working directory):
 ```bash
-node .claude/skills/sync-secrets/sync.mjs            # create or extend ./secrets.yaml
-node .claude/skills/sync-secrets/sync.mjs --check    # dry run; exit 1 if missing or outdated
+node plugins/tooling/skills/sync-secrets/sync.mjs            # create or extend ./secrets.yaml
+node plugins/tooling/skills/sync-secrets/sync.mjs --check    # dry run; exit 1 if missing or outdated
 ```
+
+Always run the **repo** copy of the script, never the plugin cache copy (`${CLAUDE_SKILL_DIR}`): Claude Code
+caches plugins outside the repo, where the `yaml` dependency and the current schema aren't available.
 
 What it does:
 - **No file** → creates it with every field as an empty `""` placeholder, each with a comment explaining it.

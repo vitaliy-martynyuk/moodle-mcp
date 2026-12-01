@@ -3,14 +3,14 @@
 MCP server + Claude Code skills for the KNTU Moodle (**https://mdl.kntu.net.ua**), acting as the
 signed-in **student**. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 
-**Status: Phase 0.** Skeleton, sign-in from `secrets.yaml` (with automatic re-login), `auth_status` / `login` / `logout` / `whoami` tools, and the `moodle-login` skill.
+**Status: Phase 0.** Skeleton, sign-in from `secrets.yaml` (with automatic re-login), `auth_status` / `login` / `logout` / `whoami` tools, and the `moodle:login` skill.
 
 ## Setup
 
 ```bash
 npm install
 npm run build
-node .claude/skills/sync-secrets/sync.mjs   # creates secrets.yaml; fill in the empty values (quoted)
+node plugins/tooling/skills/sync-secrets/sync.mjs   # creates secrets.yaml; fill in the empty values (quoted)
 node dist/index.js login              # optional check: signs in from ./secrets.yaml and stores the token
 node dist/index.js status
 ```
@@ -22,9 +22,18 @@ on the `login` tool or automatically when the token is missing or expired. The t
 
 ## Use with Claude Code
 
+Skills ship as project-local **plugins** (`plugins/moodle`, `plugins/github`, `plugins/tooling`), registered in
+`.claude/settings.json`. When you open the folder and trust it, Claude Code offers to install them. If it doesn't:
+
+```bash
+claude plugin marketplace add ./ --scope project
+claude plugin install moodle@kntu-moodle-mcp --scope project   # likewise github, tooling
+```
+
+Skills then appear as `/moodle:login`, `/tooling:sync-secrets`, …
+
 The project ships a `.mcp.json` that registers the server as `kntu-moodle` (run `npm run build` first).
 Open the folder in Claude Code and approve the server. Tools appear as `mcp__kntu-moodle__<tool>`.
-The `moodle-login` skill lives in `.claude/skills/`.
 
 To register it for use from any folder:
 

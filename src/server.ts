@@ -44,7 +44,7 @@ export async function createServer({ config, session, log, tools = ALL_TOOLS }: 
       capabilities: { tools: {} },
       instructions:
         "Tools for the KNTU Moodle (mdl.kntu.net.ua), acting as the signed-in student. " +
-        "If a tool returns AUTH_REQUIRED, use the moodle-login skill (auth_status / login). " +
+        "If a tool returns AUTH_REQUIRED, use the moodle:login skill (auth_status / login). " +
         "Content is mostly in Ukrainian.",
     },
   );

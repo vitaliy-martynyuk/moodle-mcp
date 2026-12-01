@@ -53,7 +53,7 @@ export class MoodleClient {
   async call<T = unknown>(wsfunction: string, params: Record<string, ParamValue> = {}): Promise<T> {
     const token = this.opts.getToken();
     if (!token) {
-      throw new MoodleError("AUTH_REQUIRED", "Not signed in to Moodle. Use the moodle-login skill to sign in.");
+      throw new MoodleError("AUTH_REQUIRED", "Not signed in to Moodle. Use the moodle:login skill to sign in.");
     }
     const endpoint = `${this.url}/webservice/rest/server.php?moodlewsrestformat=json&wsfunction=${encodeURIComponent(wsfunction)}`;
     const body = toFormBody({
