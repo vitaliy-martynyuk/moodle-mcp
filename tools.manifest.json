@@ -1,0 +1,35 @@
+{
+  "server": "kntu-moodle",
+  "tools": [
+    {
+      "name": "auth_status",
+      "claudeName": "mcp__kntu-moodle__auth_status",
+      "title": "Moodle sign-in status",
+      "kind": "auth",
+      "wsFunctions": []
+    },
+    {
+      "name": "login",
+      "claudeName": "mcp__kntu-moodle__login",
+      "title": "Sign in to Moodle",
+      "kind": "auth",
+      "wsFunctions": []
+    },
+    {
+      "name": "logout",
+      "claudeName": "mcp__kntu-moodle__logout",
+      "title": "Sign out of Moodle",
+      "kind": "auth",
+      "wsFunctions": []
+    },
+    {
+      "name": "whoami",
+      "claudeName": "mcp__kntu-moodle__whoami",
+      "title": "Current Moodle user",
+      "kind": "read",
+      "wsFunctions": [
+        "core_webservice_get_site_info"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.env
+*.log
+moodle-downloads/
+coverage/
+.claude/settings.local.json
