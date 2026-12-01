@@ -2,7 +2,10 @@
   "mcpServers": {
     "kntu-moodle": {
       "command": "node",
-      "args": ["dist/index.js"]
+      "args": ["dist/index.js"],
+      "env": {
+        "MOODLE_SECRETS_FILE": "secrets.yaml"
+      }
     }
   }
 }

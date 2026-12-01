@@ -3,19 +3,22 @@
 MCP server + Claude Code skills for the KNTU Moodle (**https://mdl.kntu.net.ua**), acting as the
 signed-in **student**. See [ARCHITECTURE.md](ARCHITECTURE.md) for the design.
 
-**Status: Phase 0.** Skeleton, sign-in, `auth_status` / `login` / `logout` / `whoami` tools, and the `moodle-login` skill.
+**Status: Phase 0.** Skeleton, sign-in from `secrets.yaml` (with automatic re-login), `auth_status` / `login` / `logout` / `whoami` tools, and the `moodle-login` skill.
 
 ## Setup
 
 ```bash
 npm install
 npm run build
-node dist/index.js login      # prompts for Moodle username + password; stores only the token
-node dist/index.js status     # check
+cp secrets.example.yaml secrets.yaml   # then fill in moodle.username / moodle.password (quoted)
+node dist/index.js login --secrets     # optional check: signs in and stores the token
+node dist/index.js status
 ```
 
-The token is saved in `~/.kntu-moodle-mcp/tokens.json` (override with `MOODLE_HOME`).
-The password is never stored.
+With the project `.mcp.json` (`MOODLE_SECRETS_FILE=secrets.yaml`), the server signs in by itself,
+on the `login` tool or automatically when the token is missing or expired. The token is cached in
+`~/.kntu-moodle-mcp/tokens.json` (override with `MOODLE_HOME`).
+`secrets.yaml` is gitignored. Without `MOODLE_SECRETS_FILE`, use `node dist/index.js login` (interactive prompt).
 
 ## Use with Claude Code
 

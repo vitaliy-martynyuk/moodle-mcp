@@ -1,4 +1,5 @@
 import { writeFile } from "node:fs/promises";
+import path from "node:path";
 import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Session } from "./auth/session.js";
@@ -16,6 +17,8 @@ const HELP = `kntu-moodle-mcp: MCP server for the KNTU Moodle (student scope)
 Usage:
   kntu-moodle-mcp [serve]          Run the MCP server over stdio (default)
   kntu-moodle-mcp login [-u user]  Sign in (password is prompted, never stored)
+  kntu-moodle-mcp login --secrets [file]  Sign in with moodle.username/password from secrets.yaml
+                                   (default when MOODLE_SECRETS_FILE is set)
   kntu-moodle-mcp logout           Remove the stored token
   kntu-moodle-mcp status           Show sign-in status
   kntu-moodle-mcp manifest [--out file]  Print the tool manifest (JSON)
@@ -27,6 +30,7 @@ async function main(): Promise<void> {
     allowPositionals: true,
     options: {
       user: { type: "string", short: "u" },
+      secrets: { type: "boolean" },
       out: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
@@ -56,6 +60,7 @@ async function main(): Promise<void> {
     lang: config.lang,
     timeoutMs: config.timeoutMs,
     log,
+    secretsFile: values.secrets ? path.resolve(positionals[1] ?? "secrets.yaml") : config.secretsFile,
   });
   await session.init();
 
@@ -67,6 +72,14 @@ async function main(): Promise<void> {
     }
     case "login": {
       process.stderr.write(`Sign in to ${config.url}\n`);
+      if (session.secretsFile && !values.user) {
+        const info = await session.loginFromSecrets();
+        process.stderr.write(
+          `Signed in as ${info.fullname} (${info.username}) with credentials from ${session.secretsFile}. ` +
+            `Token saved to ${store.location}\n`,
+        );
+        return;
+      }
       const username = values.user ?? (await ask("Username: "));
       const password = await askHidden("Password: ");
       if (!username || !password) throw new Error("Username and password are required.");

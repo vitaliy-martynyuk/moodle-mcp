@@ -226,23 +226,26 @@ Skill instructions are written by hand.
 
 ## 7. Login as a standalone skill
 
-The MCP spec forbids collecting passwords through form elicitation. So `login` uses
-**URL-mode elicitation**:
+**Decided (2026-12-01):** credentials live in the gitignored `secrets.yaml` (`moodle.username`,
+`moodle.password`), and the server signs in by itself:
 
 ```
-moodle-login skill → login tool
-  → server starts a one-shot page on http://127.0.0.1:<random>/login?nonce=… (5-min TTL)
-  → elicitation (url mode): "Open this link to sign in to mdl.kntu.net.ua"
-  → user enters username/password in the browser page (never seen by the model)
-  → server POSTs /login/token.php, stores the token in the OS keychain
-     (fallback: ~/.kntu-moodle-mcp/token.json, 0600), shuts the page down
-  → tool returns "Signed in as <fullname>"
+moodle-login skill → login tool (no arguments)
+  → server reads moodle.* from MOODLE_SECRETS_FILE (set to secrets.yaml in .mcp.json)
+  → password registered for redaction immediately; POST /login/token.php (service=moodle_mobile_app)
+  → token saved to the token store; tool returns "Signed in as <fullname>"
 ```
 
-The CLI fallback is `npx kntu-moodle-mcp login`, a hidden-input prompt for terminals or clients
-without URL elicitation. The same token is used either way.
-
----
+- **Automatic re-login:** if any non-auth tool hits `AUTH_REQUIRED` (no token or an expired one), the
+  registry signs in from the secrets file once and retries the call. An explicit `logout` disables this
+  until `login` is called again.
+- **Errors:** `CREDENTIALS_MISSING` means the file or its fields are missing or empty. `INVALID_LOGIN` means the
+  credentials are wrong. Neither is retried automatically, to avoid locking the account.
+- **The model never sees the password.** No tool takes it as an argument, and it is redacted from all output and logs.
+- **Without `MOODLE_SECRETS_FILE`** (e.g. an npm install), the server never reads any file. `login` returns the
+  CLI command instead (`kntu-moodle-mcp login`, interactive prompt, or `login --secrets [file]`).
+- **Trade-off, accepted:** the password sits in plain text on disk, protected only by the gitignore and
+  the OS user account. A keychain backend can replace the file later without changing the tools.
 
 ## 8. Agents: composition (concept only, specific agents designed later)
 
@@ -358,7 +361,7 @@ MOODLE_LOG_LEVEL=info
    + `tools.manifest.json`, `moodle-login` skill, 27 tests.
    Interim choices, to be revisited:
    - The token store is a JSON file (`~/.kntu-moodle-mcp/tokens.json`). The keychain backend comes in Phase 4.
-   - The `login` tool returns the terminal command. Browser sign-in comes in Phase 4.
+   - ~~The `login` tool returns the terminal command.~~ Superseded: it signs in from `secrets.yaml`, with automatic re-login (§7).
    - The running server re-reads the token store on every tool call, so a CLI login/logout applies without a restart.
    - Tools are filtered by the token's WS functions only if the token was valid at start-up.
 2. **Phase 1: read tools + read skills.** Courses, deadlines, assignments, grades, files, notifications,

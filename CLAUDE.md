@@ -21,18 +21,20 @@ Server layers. Each may only call the layer below it:
 | Tools | `src/tools/*.tools.ts` (listed in `src/tools/index.ts`) | schemas + Markdown formatting. **Never call `fetch`.** |
 | Services | `src/services/` (Phase 1+) | domain logic, caching. **Know nothing about MCP.** |
 | Moodle client | `src/moodle/client.ts` | the **only** place that knows URLs, `wstoken`, the error envelope; throttle/retry/timeout |
-| Auth | `src/auth/` | token from `/login/token.php`; token store `~/.kntu-moodle-mcp/tokens.json`; re-read on every tool call |
+| Auth | `src/auth/`, `src/secrets.ts` | token from `/login/token.php` using credentials from `secrets.yaml` (or the CLI prompt); token store `~/.kntu-moodle-mcp/tokens.json`, re-read on every tool call; automatic re-login on `AUTH_REQUIRED` unless the user explicitly logged out |
 
 ### Invariants. Don't break these.
 - **Tool definitions:** every tool is created with `defineTool({... kind: "read" | "write" | "auth", wsFunctions, inputSchema, outputSchema })`.
   Return `{ text, data }`, where `text` is compact Markdown for the model and `data` matches `outputSchema`.
   Errors are thrown as `MoodleError(code, …)`, and the registry turns them into `isError` results.
-  The codes are `AUTH_REQUIRED, INVALID_LOGIN, NOT_ALLOWED, INVALID_PARAMETER, MAINTENANCE, NETWORK_ERROR, MOODLE_ERROR`.
+  The codes are `AUTH_REQUIRED, INVALID_LOGIN, CREDENTIALS_MISSING, NOT_ALLOWED, INVALID_PARAMETER, MAINTENANCE, NETWORK_ERROR, MOODLE_ERROR`.
 - **Write tools:** every write goes through explicit **user** confirmation (MCP elicitation, failing closed, plus `permissions.ask`).
   Never put a write tool in any skill's `allowed-tools`, an agent's pre-approvals, or `permissions.allow`.
 - **Quiz attempts:** never implement starting, answering or submitting them (academic integrity). Quiz tools are read-only.
 - **Scope:** student only. Don't add teacher/manager features.
-- **Passwords:** never pass a password through a tool argument, chat or log. Login happens via the CLI (later, a localhost page).
+- **Passwords:** never pass a password through a tool argument, tool output, chat or log. The server reads
+  `moodle.password` from `secrets.yaml` itself (`src/secrets.ts`, which registers it for redaction at once).
+  The `login` tool takes no arguments. Never retry `INVALID_LOGIN` in a loop, because it can lock the account.
 - **stdout:** it is the MCP channel. Log only via `src/log.ts` (stderr, redacts tokens).
 - **Manifest:** after adding or renaming tools, run `npm run manifest` and commit `tools.manifest.json`.
   Skills and agents reference tools as `mcp__kntu-moodle__<name>`.
@@ -59,6 +61,7 @@ Current keys:
 
 | Key | Use |
 |---|---|
+| `moodle.username` / `moodle.password` | KNTU Moodle account. Read **only by the MCP server/CLI** (`src/secrets.ts`), never by you via `read-secret.cjs` |
 | `github.readToken` | Read-only GitHub PAT: `gh api`, listing repos/PRs/runs, fetching |
 | `github.writeToken` | Read/write PAT: **only** for push, creating PRs, merging, releases |
 
@@ -83,11 +86,12 @@ GIT_TERMINAL_PROMPT=0 GIT_CONFIG_COUNT=1 \
 
 | What | Where |
 |---|---|
-| Dev/tooling secrets (GitHub, …) | `secrets.yaml` |
-| The user's Moodle token | token store `~/.kntu-moodle-mcp/` (via `login`), outside the repo |
+| Dev/tooling secrets (GitHub) and Moodle credentials | `secrets.yaml` |
+| The user's Moodle token (derived) | token store `~/.kntu-moodle-mcp/`, outside the repo |
 | Server config (non-secret) | `MOODLE_*` env vars passed by the MCP client. There is **no `.env` loading**. `.env.example` only documents them |
 
-The server must never read `secrets.yaml`, because it has to run from npm without the repo.
+The server reads `secrets.yaml` **only** when `MOODLE_SECRETS_FILE` points at it (set in `.mcp.json`),
+and only the `moodle` section. Without that variable (e.g. installed from npm), it never touches the file.
 
 If a token gets a 401, tell the user which key failed and ask them to update `secrets.yaml`. Don't
 try to repair the value.
