@@ -46,18 +46,15 @@ Claude Code doesn't load skills from nested folders, so skill groups are **plugi
 | Group | Folder | Invoked as | Holds |
 |---|---|---|---|
 | moodle | `plugins/moodle/skills/<name>/` | `/moodle:<name>` | Moodle student skills (one capability, own tool pool) |
-| github | `plugins/github/skills/<name>/` | `/github:<name>` | dev-flow skills |
-| tooling | `plugins/tooling/skills/<name>/` | `/tooling:<name>` | project helpers (`sync-secrets`) |
+| github | `plugins/github/skills/<name>/` | `/github:<name>` | dev flow: `start`, `pr`, `release`, `status`, `merge` (user-only) |
+| tooling | `plugins/tooling/skills/<name>/` | `/tooling:<name>` | project helpers: `sync-secrets`, `refresh-plugins`, `verify` |
 
 - **New skill:** `plugins/<group>/skills/<name>/SKILL.md` with frontmatter `name: <name>` (no group prefix).
 - **Wiring:** `.claude-plugin/marketplace.json` lists the plugins. `.claude/settings.json` registers the marketplace
   (`directory`, `./`) and enables them. Validate with `claude plugin validate ./`.
-- **Plugins load from a cache** (`~/.claude/plugins/cache/…`, keyed by git commit). After editing plugin files, commit, then:
-  ```bash
-  claude plugin marketplace update kntu-moodle-mcp
-  for p in moodle github tooling; do claude plugin update "$p@kntu-moodle-mcp" --scope project; done
-  ```
-  then `/reload-plugins` (or restart the session).
+- **Plugins load from a cache** (`~/.claude/plugins/cache/…`, keyed by git commit). After editing anything under
+  `plugins/` or `.claude-plugin/` (committed or not), run **`/tooling:refresh-plugins`**, then ask the user to run
+  `/reload-plugins`. Plain `claude plugin update` skips uncommitted edits, because the commit sha doesn't change.
 - **Scripts:** a skill's scripts must be run from the **repo** path (`node plugins/<group>/skills/<name>/x.mjs`),
   never from `${CLAUDE_SKILL_DIR}`, because the cache has no `node_modules`.
 
@@ -68,10 +65,27 @@ npm run build        # tsup → dist/index.js (the .mcp.json server runs this)
 npm test             # vitest: unit + in-memory MCP e2e (test/helpers.ts has fakeFetch, SITE_INFO)
 npm run typecheck    # tsc --noEmit (strict, noUncheckedIndexedAccess)
 npm run manifest     # regenerate tools.manifest.json
+npm run lint         # biome lint .        (npm run format = biome check --write .)
+npm run verify       # = /tooling:verify, every gate check
 node dist/index.js status | login | logout
 ```
 
-Run `typecheck` and `test` before committing. Tests never hit the real site; use `fakeFetch`.
+Tests never hit the real site; use `fakeFetch`. Code style is Biome (`biome.json`: 2 spaces, 120 columns, double quotes).
+
+## Push gate (nothing reaches GitHub unless every check passes)
+
+| Layer | Where | Enforces |
+|---|---|---|
+| `pre-commit` hook | `.githooks/` → `scripts/gate/pre-commit.mjs` | no commits on `main`/`develop`; secret scan of staged content; lint, format, typecheck, tests, manifest |
+| `commit-msg` hook | `scripts/gate/commit-msg.mjs` | Conventional Commits: `type(scope)?!?: subject` (feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert) |
+| `pre-push` hook | `scripts/gate/pre-push.mjs` | no pushes to `main`/`develop`; only HEAD, from a clean tree; **full `/tooling:verify`** incl. commit messages + secret scan of every pushed commit |
+| Claude guard | `.claude/hooks/guard-git.mjs` (PreToolUse) | denies Claude: pushes to `main`/`develop`, `--no-verify`/`commit -n`, `core.hooksPath` changes, `gh pr merge`/API merges, and the merge script without the user's ticket |
+| Merge ticket | `.claude/hooks/merge-ticket.mjs` (UserPromptSubmit) | only the user typing `/github:merge <n>` creates a single-use, 15-minute ticket for PR n |
+| CI | `.github/workflows/verify.yml` | the same `verify` on every PR/push in a clean checkout (catches `--no-verify`) |
+| GitHub ruleset (once public) | repo settings | PR-only + required `verify` check on `main`/`develop`, no force-push or deletion |
+
+Hooks are installed by `npm install` (`prepare` → `core.hooksPath=.githooks`). **Never** bypass them (`--no-verify`,
+`-n`, `core.hooksPath` changes). If a hook fails, fix the cause.
 
 ## secrets.yaml
 
@@ -126,22 +140,24 @@ try to repair the value.
 
 ## Development flow (mandatory)
 
-Remote: `origin` = https://github.com/vitaliy-martynyuk/moodle-mcp (private). Long-lived branches are
-`main` (released) and `develop` (integration). **Never commit directly to either.**
+Remote: `origin` = https://github.com/vitaliy-martynyuk/moodle-mcp. Long-lived branches are `main` (released) and
+`develop` (integration). **Never commit or push directly to either**: the push gate refuses.
 
-1. Branch from an up-to-date `develop`: `feature/<name>` (or `fix/<name>`, `chore/<name>`). Use one branch per feature.
-2. Commit, run `npm run typecheck && npm test`, then push: `scripts/push.sh -u origin <branch>`.
-3. Open a PR **into `develop`** and merge it (merge commit), deleting the feature branch.
-4. Open a PR **from `develop` into `main`** and merge it (merge commit).
-5. Sync locally: `git switch develop && git pull`. Keep `main` == `develop` after a release merge.
+| Step | Skill | Notes |
+|---|---|---|
+| 1. Branch | `/github:start <name>` | `feature/`, `fix/`, `chore/`, `docs/`, `refactor/`, `test/`, `ci/` from fresh `origin/develop`. One branch per feature |
+| 2. Check + commit | `/tooling:verify`, then commit | Conventional Commit messages, ending with the `Co-Authored-By` line |
+| 3. PR into develop | `/github:pr` | pushes through the pre-push gate, opens or updates the PR, then **stop** and report the link |
+| 4. Release | `/github:release` | only when the user asks: release PR `develop` → `main`, notes + version suggestion, then **stop** |
+| Overview | `/github:status` | open PRs (CI, mergeable), unreleased PRs, cleanup candidates |
 
-```bash
-GH_TOKEN="$(node scripts/read-secret.cjs github.writeToken)" gh pr create --base develop --head feature/x --title "…" --body "…"
-GH_TOKEN="$(node scripts/read-secret.cjs github.writeToken)" gh pr merge <n> --merge --delete-branch
-GH_TOKEN="$(node scripts/read-secret.cjs github.writeToken)" gh pr create --base main --head develop --title "Release: …" --body "…"
-GH_TOKEN="$(node scripts/read-secret.cjs github.writeToken)" gh pr merge <n> --merge
-```
+Features accumulate on `develop`; they don't go on to `main` one by one.
 
-The user set this flow (2026-12-01), including the merges, so finishing a feature means running all five steps.
-Releases and tags happen only when asked. PR bodies end with the Claude Code attribution line, and
-commit messages end with the `Co-Authored-By` line.
+**Merging is manual and done by the user** (other contributors may join later). Claude merges **only** when the user
+types `/github:merge <PR#>` for that PR. That skill is user-invoked only, and the guard denies the merge script
+without the matching single-use ticket from the user's prompt. Never merge on your own initiative, never treat an
+earlier approval as covering a later PR, and never work around a refusal. Don't fast-forward `develop` after a
+release. Tags and GitHub Releases happen only when asked. PR bodies end with the Claude Code attribution line (added
+automatically by the scripts).
+
+(Revised by the user 2026-12-02.)

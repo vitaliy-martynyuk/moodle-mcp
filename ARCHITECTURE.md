@@ -243,8 +243,8 @@ plugins/
   and loads it from there. Consequences:
   - Scripts a skill runs must be executed **from the repo** (e.g. `node plugins/tooling/skills/sync-secrets/sync.mjs`),
     because the cache has no `node_modules` and may hold an older schema.
-  - After changing plugin files: commit, then `claude plugin marketplace update kntu-moodle-mcp`,
-    `claude plugin update <plugin>@kntu-moodle-mcp --scope project` for each plugin, and `/reload-plugins`.
+  - After changing plugin files, run `/tooling:refresh-plugins`, then `/reload-plugins`. It reinstalls each plugin,
+    because `claude plugin update` keeps a stale copy when there are uncommitted edits (same commit sha).
   - Verified 2026-12-02 from a fresh clone: the relative marketplace path (`./`) resolves, and the plugins install.
 - **Caveat for §8:** plugin subagents ignore `permissionMode`, `mcpServers` and `hooks` in their frontmatter.
   The `tools:` allowlist still applies. If an agent needs a scoped server instance, it can live in `.claude/agents/` instead.
@@ -407,3 +407,28 @@ MOODLE_LOG_LEVEL=info
    HTTP transport, npm publish.
 
 Out of scope: teacher/manager features, and taking quizzes/tests.
+
+---
+
+## 12. Development workflow and push gate
+
+**Decided (2026-12-02):** the repo goes public, so GitHub rulesets can enforce the flow. Features accumulate on
+`develop` through PRs; only the user merges; Claude creates PRs and release PRs but merges only on an explicit
+`/github:merge <PR#>`.
+
+```
+/github:start → work → /tooling:verify → commit ─(pre-commit + commit-msg hooks)─→ /github:pr ─(pre-push hook: full verify)─→
+PR into develop ─(CI verify)─→ user merges ──…features accumulate…──→ /github:release → PR develop→main ─(CI)─→ user merges
+```
+
+| Layer | Bypassable by | Purpose |
+|---|---|---|
+| git hooks (`.githooks/`, installed by `npm install`) | `--no-verify`, not installing | fast local feedback; the authoritative local gate is `pre-push` (full verify on exactly the pushed commit) |
+| Claude guard (PreToolUse) + merge tickets (UserPromptSubmit) | editing `.claude/settings.json` | Claude can't push to `main`/`develop`, skip hooks, or merge without the user's typed `/github:merge <n>` (independent of permission mode: auto mode may auto-approve "ask") |
+| CI (`.github/workflows/verify.yml`) | nothing | same checks in a clean checkout; catches bypassed hooks |
+| GitHub ruleset on `main`/`develop` | repo admins | PR-only, required `verify` check, no force-push or deletion. **No required approvals:** PRs are opened with the owner's token, and GitHub doesn't let authors approve their own PRs |
+
+Checks (`/tooling:verify`): secrets safety, secret scan (patterns + literal `secrets.yaml` values), Biome lint and
+format, typecheck, tests, build, manifest freshness, plugin validation, secrets schema (warn), commit messages and
+secret scan of the pushed commits. ESLint was not used because `typescript-eslint` doesn't support TypeScript 7;
+Biome lints and formats without depending on the compiler.
