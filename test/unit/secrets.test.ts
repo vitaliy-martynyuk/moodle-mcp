@@ -35,7 +35,9 @@ describe("readMoodleCredentials", () => {
     ["no moodle section", `github:\n  readToken: "x"\n`],
     ["empty file", ``],
   ])("CREDENTIALS_MISSING for %s", async (_label, content) => {
-    await expect(readMoodleCredentials(await secretsFile(content))).rejects.toMatchObject({ code: "CREDENTIALS_MISSING" });
+    await expect(readMoodleCredentials(await secretsFile(content))).rejects.toMatchObject({
+      code: "CREDENTIALS_MISSING",
+    });
   });
 
   it("CREDENTIALS_MISSING for a missing file", async () => {
