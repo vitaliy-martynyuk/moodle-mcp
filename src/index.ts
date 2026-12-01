@@ -4,7 +4,6 @@ import { parseArgs } from "node:util";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { Session } from "./auth/session.js";
 import { TokenStore } from "./auth/tokenStore.js";
-import { ask, askHidden } from "./cli/prompt.js";
 import { loadConfig } from "./config.js";
 import { createLogger } from "./log.js";
 import { MoodleError } from "./moodle/errors.js";
@@ -16,21 +15,20 @@ const HELP = `kntu-moodle-mcp: MCP server for the KNTU Moodle (student scope)
 
 Usage:
   kntu-moodle-mcp [serve]          Run the MCP server over stdio (default)
-  kntu-moodle-mcp login [-u user]  Sign in (password is prompted, never stored)
-  kntu-moodle-mcp login --secrets [file]  Sign in with moodle.username/password from secrets.yaml
-                                   (default when MOODLE_SECRETS_FILE is set)
+  kntu-moodle-mcp login [--secrets file]
+                                   Sign in with moodle.username/password from the secrets file
+                                   (--secrets > MOODLE_SECRETS_FILE > ./secrets.yaml)
   kntu-moodle-mcp logout           Remove the stored token
   kntu-moodle-mcp status           Show sign-in status
   kntu-moodle-mcp manifest [--out file]  Print the tool manifest (JSON)
 
-Environment: see .env.example (MOODLE_URL, MOODLE_TOKEN, MOODLE_TOOLS, MOODLE_READ_ONLY, …)`;
+Environment: see .env.example (MOODLE_URL, MOODLE_SECRETS_FILE, MOODLE_TOOLS, MOODLE_READ_ONLY, …)`;
 
 async function main(): Promise<void> {
   const { positionals, values } = parseArgs({
     allowPositionals: true,
     options: {
-      user: { type: "string", short: "u" },
-      secrets: { type: "boolean" },
+      secrets: { type: "string" },
       out: { type: "string" },
       help: { type: "boolean", short: "h" },
     },
@@ -53,14 +51,17 @@ async function main(): Promise<void> {
   const config = loadConfig();
   const log = createLogger(config.logLevel);
   const store = new TokenStore(config.home);
+  // The server reads a secrets file only when explicitly configured. The CLI login also falls back to ./secrets.yaml.
+  const secretsFile = values.secrets
+    ? path.resolve(values.secrets)
+    : (config.secretsFile ?? (command === "login" ? path.resolve("secrets.yaml") : undefined));
   const session = new Session({
     url: config.url,
-    envToken: config.envToken,
     store,
+    secretsFile,
     lang: config.lang,
     timeoutMs: config.timeoutMs,
     log,
-    secretsFile: values.secrets ? path.resolve(positionals[1] ?? "secrets.yaml") : config.secretsFile,
   });
   await session.init();
 
@@ -72,32 +73,22 @@ async function main(): Promise<void> {
     }
     case "login": {
       process.stderr.write(`Sign in to ${config.url}\n`);
-      if (session.secretsFile && !values.user) {
-        const info = await session.loginFromSecrets();
-        process.stderr.write(
-          `Signed in as ${info.fullname} (${info.username}) with credentials from ${session.secretsFile}. ` +
-            `Token saved to ${store.location}\n`,
-        );
-        return;
-      }
-      const username = values.user ?? (await ask("Username: "));
-      const password = await askHidden("Password: ");
-      if (!username || !password) throw new Error("Username and password are required.");
-      const info = await session.login(username, password);
-      process.stderr.write(`Signed in as ${info.fullname} (${info.username}). Token saved to ${store.location}\n`);
+      const info = await session.login();
+      process.stderr.write(
+        `Signed in as ${info.fullname} (${info.username}) with credentials from ${session.secretsFile}. ` +
+          `Token saved to ${store.location}\n`,
+      );
       return;
     }
     case "logout": {
       const r = await session.logout();
-      process.stderr.write((r.removed ? "Stored token removed." : "No stored token.") + (r.note ? `\n${r.note}` : "") + "\n");
+      process.stderr.write((r.removed ? "Stored token removed." : "No stored token.") + "\n");
       return;
     }
     case "status": {
       const s = await session.status();
       process.stderr.write(
-        s.signedIn
-          ? `Signed in to ${s.url} as ${s.fullname} (${s.username}); token from ${s.tokenSource}\n`
-          : `Not signed in to ${s.url}: ${s.reason}\n`,
+        s.signedIn ? `Signed in to ${s.url} as ${s.fullname} (${s.username})\n` : `Not signed in to ${s.url}: ${s.reason}\n`,
       );
       if (!s.signedIn) process.exitCode = 1;
       return;

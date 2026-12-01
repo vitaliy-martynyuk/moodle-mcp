@@ -242,8 +242,10 @@ moodle-login skill → login tool (no arguments)
 - **Errors:** `CREDENTIALS_MISSING` means the file or its fields are missing or empty. `INVALID_LOGIN` means the
   credentials are wrong. Neither is retried automatically, to avoid locking the account.
 - **The model never sees the password.** No tool takes it as an argument, and it is redacted from all output and logs.
-- **Without `MOODLE_SECRETS_FILE`** (e.g. an npm install), the server never reads any file. `login` returns the
-  CLI command instead (`kntu-moodle-mcp login`, interactive prompt, or `login --secrets [file]`).
+- **Without `MOODLE_SECRETS_FILE`** (e.g. an npm install), the server never reads any file and cannot sign in:
+  `login` returns `CREDENTIALS_MISSING`. The CLI `kntu-moodle-mcp login [--secrets file]` uses the same secrets file
+  (default `./secrets.yaml`). There is no password prompt, no `MOODLE_TOKEN` override, and Moodle's `privatetoken`
+  is never stored (removed 2026-12-01).
 - **Trade-off, accepted:** the password sits in plain text on disk, protected only by the gitignore and
   the OS user account. A keychain backend can replace the file later without changing the tools.
 
@@ -345,7 +347,7 @@ moodle-mcp/
 Config:
 ```
 MOODLE_URL=https://mdl.kntu.net.ua
-MOODLE_TOKEN=                  # optional; otherwise token store
+MOODLE_SECRETS_FILE=secrets.yaml  # credentials for sign-in (set in .mcp.json)
 MOODLE_TOOLS=*                 # allowlist of tool names (agent instances get a narrow list)
 MOODLE_READ_ONLY=false         # true = never register write tools
 MOODLE_DOWNLOAD_DIR=./moodle-downloads

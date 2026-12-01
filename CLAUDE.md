@@ -21,7 +21,7 @@ Server layers. Each may only call the layer below it:
 | Tools | `src/tools/*.tools.ts` (listed in `src/tools/index.ts`) | schemas + Markdown formatting. **Never call `fetch`.** |
 | Services | `src/services/` (Phase 1+) | domain logic, caching. **Know nothing about MCP.** |
 | Moodle client | `src/moodle/client.ts` | the **only** place that knows URLs, `wstoken`, the error envelope; throttle/retry/timeout |
-| Auth | `src/auth/`, `src/secrets.ts` | token from `/login/token.php` using credentials from `secrets.yaml` (or the CLI prompt); token store `~/.kntu-moodle-mcp/tokens.json`, re-read on every tool call; automatic re-login on `AUTH_REQUIRED` unless the user explicitly logged out |
+| Auth | `src/auth/`, `src/secrets.ts` | token from `/login/token.php` using credentials from `secrets.yaml` (the only sign-in method); token store `~/.kntu-moodle-mcp/tokens.json`, re-read on every tool call; automatic re-login on `AUTH_REQUIRED` unless the user explicitly logged out |
 
 ### Invariants. Don't break these.
 - **Tool definitions:** every tool is created with `defineTool({... kind: "read" | "write" | "auth", wsFunctions, inputSchema, outputSchema })`.

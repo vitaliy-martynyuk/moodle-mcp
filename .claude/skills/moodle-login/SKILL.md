@@ -20,10 +20,9 @@ pass, or ask for the password.** The `login` tool takes no arguments.
 ## Sign in (when `signedIn` is false)
 1. Call `login`.
    - `method: "already_signed_in"` or `"secrets"` → signed in. Report the name and stop.
-   - `method: "cli"` → no secrets file is configured. Tell the user to fill in `moodle.username` /
-     `moodle.password` in `secrets.yaml` (values quoted). Alternatively, they can run the returned `command` in a terminal.
 2. On errors:
-   - `CREDENTIALS_MISSING` → `secrets.yaml` is missing or the moodle fields are empty. Ask the user to fill them in.
+   - `CREDENTIALS_MISSING` → `secrets.yaml` is missing, its moodle fields are empty, or `MOODLE_SECRETS_FILE`
+     isn't set. Ask the user to fill in `moodle.username` / `moodle.password` (values quoted).
    - `INVALID_LOGIN` → the username or password in `secrets.yaml` is wrong. Ask the user to correct it.
      **Do not retry** in a loop, because repeated failures can lock the Moodle account.
    - `NETWORK_ERROR` / `MAINTENANCE` → the site is unreachable or in maintenance. Try later.
@@ -38,8 +37,7 @@ rarely needed mid-task. The exception is after an explicit `logout`: automatic s
 Call `whoami` for the profile (name, username, user id, site, language, Moodle release).
 
 ## Sign out (only when the user asks)
-Call `logout`. If it reports that `MOODLE_TOKEN` is set in the environment, tell the user to remove it
-from the MCP server configuration as well.
+Call `logout`. Automatic sign-in stays off until `login` is called again.
 
 ## When used inside an agent
 Report one line: `signed in as <fullname>` or `not signed in: <code> <reason>`. Do not continue to

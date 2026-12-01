@@ -5,7 +5,6 @@ import type { Session } from "../auth/session.js";
 import type { Config } from "../config.js";
 import { redact, type Logger } from "../log.js";
 import { MoodleError } from "../moodle/errors.js";
-import { loginCommand } from "../cli/command.js";
 
 /**
  * read  – only reads from Moodle.
@@ -126,7 +125,7 @@ export async function runTool(def: AnyToolDefinition, args: unknown, ctx: ToolCo
         throw err;
       }
       ctx.log.info(`${def.name}: session not valid, re-signing in from the secrets file`);
-      await ctx.session.loginFromSecrets();
+      await ctx.session.login();
       out = await call();
     }
     return {
@@ -140,7 +139,8 @@ export async function runTool(def: AnyToolDefinition, args: unknown, ctx: ToolCo
 
 const NEXT_STEP: Partial<Record<string, string>> = {
   AUTH_REQUIRED: "run the `moodle-login` skill (login tool)",
-  CREDENTIALS_MISSING: "the user must fill in moodle.username and moodle.password in secrets.yaml",
+  CREDENTIALS_MISSING:
+    "the user must fill in moodle.username and moodle.password in secrets.yaml (MOODLE_SECRETS_FILE must point at it)",
   INVALID_LOGIN: "the user must correct moodle.username / moodle.password in secrets.yaml (or the account is locked)",
 };
 
@@ -150,7 +150,7 @@ export function toolError(err: unknown, tool: string, log: Logger): CallToolResu
     err instanceof MoodleError ? err : new MoodleError("MOODLE_ERROR", err instanceof Error ? err.message : String(err));
   if (!(err instanceof MoodleError)) log.error(`tool ${tool} failed unexpectedly`, err);
   const step = NEXT_STEP[e.code];
-  const hint = step ? `\nNext step: ${step}. Terminal alternative: \`${loginCommand()}\`.` : "";
+  const hint = step ? `\nNext step: ${step}.` : "";
   return {
     isError: true,
     content: [{ type: "text", text: redact(`${e.code}: ${e.message}${hint}`) }],
