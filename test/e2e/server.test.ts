@@ -1,3 +1,5 @@
+import { writeFile } from "node:fs/promises";
+import path from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { describe, expect, it } from "vitest";
@@ -11,7 +13,7 @@ async function connect(env: Record<string, string>, routes: Parameters<typeof fa
   const home = await tempHome();
   const config = loadConfig({ MOODLE_URL: "https://mdl.example.test", MOODLE_HOME: home, ...env });
   const { fetch } = fakeFetch(routes);
-  const session = new Session({ url: config.url, envToken: config.envToken, store: new TokenStore(home), log: silentLog, fetch });
+  const session = new Session({ url: config.url, envToken: config.envToken, store: new TokenStore(home), log: silentLog, fetch, secretsFile: config.secretsFile });
   await session.init();
   const server = await createServer({ config, session, log: silentLog });
   const [a, b] = InMemoryTransport.createLinkedPair();
@@ -60,5 +62,91 @@ describe("MCP server (in-memory)", () => {
     const client = await connect({ MOODLE_TOOLS: "auth_status" }, {});
     const { tools } = await client.listTools();
     expect(tools.map((t) => t.name)).toEqual(["auth_status"]);
+  });
+});
+
+describe("sign-in from secrets.yaml", () => {
+  const PASSWORD = "Pa55-word#from-yaml";
+
+  async function withSecrets(routes: Parameters<typeof fakeFetch>[0], creds = `username: "student1"\n  password: "${PASSWORD}"`) {
+    const dir = await tempHome();
+    const file = path.join(dir, "secrets.yaml");
+    await writeFile(file, `moodle:\n  ${creds}\n`);
+    const tokenCalls: URLSearchParams[] = [];
+    const wrapped = Object.fromEntries(
+      Object.entries(routes).map(([k, fn]) => [k, (b: URLSearchParams) => (k === "/login/token.php" && tokenCalls.push(b), fn(b))]),
+    );
+    const client = await connect({ MOODLE_SECRETS_FILE: file }, wrapped);
+    return { client, tokenCalls };
+  }
+
+  /** Valid only for the token issued by token.php: anything else is "invalidtoken". */
+  const siteInfoFor = (good: string) => (b: URLSearchParams) =>
+    b.get("wstoken") === good ? SITE_INFO : { exception: "e", errorcode: "invalidtoken", message: "Invalid token" };
+
+  it("login tool signs in with the stored credentials; password never in args or output", async () => {
+    const { client, tokenCalls } = await withSecrets({
+      "/login/token.php": () => ({ token: "issued-token-1" }),
+      core_webservice_get_site_info: siteInfoFor("issued-token-1"),
+    });
+    const { tools } = await client.listTools();
+    const loginTool = tools.find((t) => t.name === "login")!;
+    expect(Object.keys(loginTool.inputSchema.properties ?? {})).toEqual([]); // no password parameter exists
+
+    const r = await client.callTool({ name: "login", arguments: {} });
+    expect(r.isError).toBeFalsy();
+    expect(r.structuredContent).toMatchObject({ signedIn: true, method: "secrets", username: "student1" });
+    expect(tokenCalls[0]!.get("password")).toBe(PASSWORD);
+    expect(tokenCalls[0]!.get("service")).toBe("moodle_mobile_app");
+    expect(JSON.stringify(r)).not.toContain(PASSWORD);
+
+    const status = await client.callTool({ name: "auth_status", arguments: {} });
+    expect(status.structuredContent).toMatchObject({ signedIn: true, tokenSource: "store" });
+  });
+
+  it("read tools re-sign-in automatically when signed out, then succeed", async () => {
+    const { client, tokenCalls } = await withSecrets({
+      "/login/token.php": () => ({ token: "issued-token-2" }),
+      core_webservice_get_site_info: siteInfoFor("issued-token-2"),
+    });
+    const who = await client.callTool({ name: "whoami", arguments: {} });
+    expect(who.isError).toBeFalsy();
+    expect(who.structuredContent).toMatchObject({ username: "student1" });
+    expect(tokenCalls).toHaveLength(1);
+  });
+
+  it("after an explicit logout, no automatic re-login happens", async () => {
+    const { client, tokenCalls } = await withSecrets({
+      "/login/token.php": () => ({ token: "issued-token-3" }),
+      core_webservice_get_site_info: siteInfoFor("issued-token-3"),
+    });
+    await client.callTool({ name: "login", arguments: {} });
+    await client.callTool({ name: "logout", arguments: {} });
+    const who = await client.callTool({ name: "whoami", arguments: {} });
+    expect(who.isError).toBe(true);
+    expect(text(who)).toMatch(/^AUTH_REQUIRED/);
+    expect(tokenCalls).toHaveLength(1);
+
+    // An explicit login re-enables it.
+    const again = await client.callTool({ name: "login", arguments: {} });
+    expect(again.structuredContent).toMatchObject({ signedIn: true, method: "secrets" });
+  });
+
+  it("wrong credentials → INVALID_LOGIN with a fix-secrets.yaml hint, password redacted", async () => {
+    const { client } = await withSecrets({
+      "/login/token.php": () => ({ error: `bad login for ${PASSWORD}`, errorcode: "invalidlogin" }),
+    });
+    const r = await client.callTool({ name: "login", arguments: {} });
+    expect(r.isError).toBe(true);
+    expect(text(r)).toMatch(/^INVALID_LOGIN/);
+    expect(text(r)).toContain("secrets.yaml");
+    expect(JSON.stringify(r)).not.toContain(PASSWORD);
+  });
+
+  it("empty credentials → CREDENTIALS_MISSING without calling Moodle", async () => {
+    const { client, tokenCalls } = await withSecrets({ "/login/token.php": () => ({ token: "x" }) }, `username: ""\n  password: ""`);
+    const r = await client.callTool({ name: "login", arguments: {} });
+    expect(text(r)).toMatch(/^CREDENTIALS_MISSING/);
+    expect(tokenCalls).toHaveLength(0);
   });
 });
